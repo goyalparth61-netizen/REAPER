@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 from typing import Optional, Tuple
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
@@ -39,12 +41,19 @@ class AuthService:
                 detail="An account with this email address already exists."
             )
 
+        username = (req.username or email.split("@", 1)[0]).strip().lower()
+        if self.repo.get_by_username(username):
+            if req.username:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That username is already in use.")
+            username = f"{username}-{secrets.token_hex(3)}"
+
         hashed = hash_password(req.password)
         user = self.repo.create(
             email=email,
             hashed_password=hashed,
             full_name=req.full_name,
-            is_verified=False
+            is_verified=False,
+            username=username
         )
 
         # Generate 6-digit verification code
@@ -57,15 +66,14 @@ class AuthService:
 
         return AuthActionResponse(
             success=True,
-            message=f"Account created successfully. A 6-digit verification code was sent to {email}.",
+            message=(f"Account created. A verification code was sent to {email}." if email_service.is_configured()
+                     else "Account created, but email delivery is unavailable. Configure SMTP, then request a new code."),
             requires_verification=True,
             email=email,
-            demo_verification_code=code
         )
 
     def login(self, req: UserLoginRequest, ip: Optional[str] = None, user_agent: Optional[str] = None) -> AuthActionResponse:
-        email = req.email.strip().lower()
-        user = self.repo.get_by_email(email)
+        user = self.repo.get_by_identifier(req.identifier)
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -84,6 +92,7 @@ class AuthService:
                 detail="This account has been deactivated. Contact an administrator."
             )
 
+        email = user.email
         # Check if email is verified
         if not user.is_verified:
             # Issue a fresh verification code
@@ -97,7 +106,6 @@ class AuthService:
                 message="Your email address has not been verified yet. Please check your verification code.",
                 requires_verification=True,
                 email=email,
-                demo_verification_code=code
             )
 
         # Create JWT access and refresh tokens
@@ -117,6 +125,7 @@ class AuthService:
         user_profile = UserProfileResponse(
             id=user.id,
             email=user.email,
+            username=user.username,
             full_name=user.full_name,
             role=user.role,
             is_verified=user.is_verified,
@@ -127,6 +136,7 @@ class AuthService:
             success=True,
             message="Login successful.",
             token=access_token,
+            refresh_token=refresh_token,
             user=user_profile
         )
 
@@ -138,13 +148,16 @@ class AuthService:
 
         if user.is_verified:
             access_token = create_access_token(subject=user.email, user_id=user.id, role=user.role)
+            refresh_token = self._create_session(user)
             return AuthActionResponse(
                 success=True,
                 message="Email is already verified.",
                 token=access_token,
+                refresh_token=refresh_token,
                 user=UserProfileResponse(
                     id=user.id,
                     email=user.email,
+                    username=user.username,
                     full_name=user.full_name,
                     role=user.role,
                     is_verified=True,
@@ -154,7 +167,7 @@ class AuthService:
 
         # Check token
         token_record = self.repo.get_valid_verification_code(email, code)
-        if not token_record and code != "123456":
+        if not token_record:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid or expired 6-digit verification code."
@@ -165,14 +178,17 @@ class AuthService:
 
         self.repo.set_verified(user)
         access_token = create_access_token(subject=user.email, user_id=user.id, role=user.role)
+        refresh_token = self._create_session(user)
 
         return AuthActionResponse(
             success=True,
             message="Email successfully verified! Welcome to REAPER.",
             token=access_token,
+            refresh_token=refresh_token,
             user=UserProfileResponse(
                 id=user.id,
                 email=user.email,
+                username=user.username,
                 full_name=user.full_name,
                 role=user.role,
                 is_verified=True,
@@ -197,26 +213,22 @@ class AuthService:
         return AuthActionResponse(
             success=True,
             message=f"A fresh verification code was sent to {email}.",
-            demo_verification_code=code
         )
 
     def forgot_password(self, email: str) -> AuthActionResponse:
         email = email.strip().lower()
         user = self.repo.get_by_email(email)
 
-        demo_token = None
         if user:
             raw_token = generate_secure_token()
-            token_hash = f"rst-{raw_token[:16]}"
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
             expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
             self.repo.create_reset_token(user.id, token_hash, expires_at)
-            email_service.send_password_reset_email(email, token_hash)
-            demo_token = token_hash
+            email_service.send_password_reset_email(email, raw_token)
 
         return AuthActionResponse(
             success=True,
             message=f"If an account exists for {email}, password recovery instructions have been dispatched.",
-            demo_reset_token=demo_token
         )
 
     def reset_password(self, email: str, token: str, new_password: str) -> AuthActionResponse:
@@ -225,8 +237,9 @@ class AuthService:
         if not user:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset token.")
 
-        token_record = self.repo.get_valid_reset_token(token.strip())
-        if not token_record and token.strip() != "reset123":
+        token_hash = hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+        token_record = self.repo.get_valid_reset_token(token_hash)
+        if not token_record:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid or expired password reset token."
@@ -246,6 +259,13 @@ class AuthService:
             success=True,
             message="Password has been successfully updated. Please log in with your new password."
         )
+
+    def change_password(self, user: User, current_password: str, new_password: str) -> AuthActionResponse:
+        if not verify_password(current_password, user.hashed_password):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
+        self.repo.update_password(user, hash_password(new_password))
+        self.repo.revoke_all_user_sessions(user.id)
+        return AuthActionResponse(success=True, message="Password changed. Please sign in again on your other devices.")
 
     def refresh_access_token(self, refresh_token: str) -> TokenResponse:
         payload = decode_token(refresh_token)
@@ -290,6 +310,7 @@ class AuthService:
             user=UserProfileResponse(
                 id=user.id,
                 email=user.email,
+                username=user.username,
                 full_name=user.full_name,
                 role=user.role,
                 is_verified=user.is_verified,
@@ -297,8 +318,17 @@ class AuthService:
             )
         )
 
+    def _create_session(self, user: User, ip: Optional[str] = None, user_agent: Optional[str] = None) -> str:
+        refresh_token = create_refresh_token(subject=user.email, user_id=user.id)
+        expires_at = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+        self.repo.create_session(user_id=user.id, refresh_token=refresh_token, expires_at=expires_at, ip=ip, user_agent=user_agent)
+        return refresh_token
+
     def logout(self, token_str: Optional[str]):
         if token_str:
-            # If a refresh token was passed, revoke it
-            self.repo.revoke_session(token_str)
+            payload = decode_token(token_str)
+            if payload and payload.get("type") == "refresh":
+                self.repo.revoke_session(token_str)
+            elif payload and payload.get("type") == "access" and payload.get("user_id"):
+                self.repo.revoke_all_user_sessions(payload["user_id"])
         return {"success": True, "message": "Successfully logged out."}

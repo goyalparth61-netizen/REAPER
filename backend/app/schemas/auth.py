@@ -1,13 +1,14 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict, AliasChoices
 from typing import Optional
 from datetime import datetime
 
 
 class UserRegisterRequest(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=100)
+    username: Optional[str] = Field(None, min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
-    confirm_password: Optional[str] = None
+    confirm_password: str
 
     @field_validator("confirm_password")
     @classmethod
@@ -18,7 +19,7 @@ class UserRegisterRequest(BaseModel):
 
 
 class UserLoginRequest(BaseModel):
-    email: EmailStr
+    identifier: str = Field(..., min_length=3, max_length=255, validation_alias=AliasChoices("identifier", "email"))
     password: str
     remember_me: Optional[bool] = False
 
@@ -54,11 +55,17 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=8, max_length=128)
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
 class UserProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
     email: str
+    username: Optional[str] = None
     full_name: str
     role: str
     is_verified: bool
@@ -70,7 +77,6 @@ class AuthActionResponse(BaseModel):
     message: str
     requires_verification: Optional[bool] = False
     email: Optional[str] = None
-    demo_verification_code: Optional[str] = None
-    demo_reset_token: Optional[str] = None
     token: Optional[str] = None
+    refresh_token: Optional[str] = None
     user: Optional[UserProfileResponse] = None

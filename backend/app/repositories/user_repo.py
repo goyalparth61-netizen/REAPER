@@ -15,9 +15,17 @@ class UserRepository:
     def get_by_email(self, email: str) -> Optional[User]:
         return self.db.query(User).filter(User.email == email.strip().lower()).first()
 
-    def create(self, email: str, hashed_password: str, full_name: str, is_verified: bool = False) -> User:
+    def get_by_username(self, username: str) -> Optional[User]:
+        return self.db.query(User).filter(User.username == username.strip().lower()).first()
+
+    def get_by_identifier(self, identifier: str) -> Optional[User]:
+        value = identifier.strip().lower()
+        return self.db.query(User).filter((User.email == value) | (User.username == value)).first()
+
+    def create(self, email: str, hashed_password: str, full_name: str, is_verified: bool = False, username: Optional[str] = None) -> User:
         user = User(
             email=email.strip().lower(),
+            username=username.strip().lower() if username else None,
             hashed_password=hashed_password,
             full_name=full_name.strip(),
             is_verified=is_verified

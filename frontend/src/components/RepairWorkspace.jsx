@@ -58,13 +58,6 @@ export default function RepairWorkspace({ onNavigate }) {
       const current = githubService.getStatus();
       setAuthStatus(current);
 
-      if (!current.isConnected) {
-        setRepositories([]);
-        setSelectedRepo(null);
-        setRepoError("");
-        return;
-      }
-
       setLoadingRepos(true);
       setRepoError("");
       try {
@@ -101,11 +94,10 @@ export default function RepairWorkspace({ onNavigate }) {
   function handleAuthStatusChange() {
     const updated = githubService.getStatus();
     setAuthStatus(updated);
-  }
-
-  function handleEnableDemo() {
-    githubService.setDemoMode(true);
-    handleAuthStatusChange();
+    githubService.getRepositories().then((res) => {
+      if (res.success) setRepositories(res.repositories);
+      else setRepoError(res.error || "Could not load repositories.");
+    });
   }
 
   // Filter repositories based on search
@@ -151,7 +143,7 @@ export default function RepairWorkspace({ onNavigate }) {
           {authStatus.isConnected ? (
             <span className="mode-pill connected" title="Source control connected">
               <span className="pulsing-dot" />
-              {authStatus.isDemo ? "Preview Demo Repos" : "GitHub Connected"}
+              GitHub Connected
             </span>
           ) : (
             <span className="mode-pill offline" title="GitHub integration not configured yet">
@@ -207,15 +199,7 @@ export default function RepairWorkspace({ onNavigate }) {
                       onClick={() => setIsGitHubModalOpen(true)}
                     >
                       <GitHubIcon size={16} />
-                      <span>Connect GitHub</span>
-                    </button>
-                    <button
-                      className="secondary-button demo-fast-btn"
-                      onClick={handleEnableDemo}
-                      title="Quick load sandbox repositories"
-                    >
-                      <Sparkles size={14} className="teal-icon" />
-                      <span>Use Demo Repos</span>
+                      <span>Add Repository</span>
                     </button>
                   </div>
                 )}
@@ -226,7 +210,7 @@ export default function RepairWorkspace({ onNavigate }) {
               <div className="step-notice">
                 <AlertCircle size={14} className="notice-icon" />
                 <span>
-                  Hackathon Notice: Live OAuth secrets are ready for hackathon kickoff. Click <strong>Connect GitHub</strong> or <strong>Use Demo Repos</strong> to evaluate the repository picker and repair flow.
+                  GitHub OAuth is unavailable. Add a repository reference and upload a project archive before starting repair analysis.
                 </span>
               </div>
             )}
@@ -234,7 +218,7 @@ export default function RepairWorkspace({ onNavigate }) {
         </div>
 
         {/* STEP 2: Select Repository */}
-        <div className={`workspace-step ${selectedRepo ? "completed" : authStatus.isConnected ? "active" : "disabled"}`}>
+        <div className={`workspace-step ${selectedRepo ? "completed" : "active"}`}>
           <div className="step-marker">
             <span className="step-num">02</span>
             <div className={`step-line ${selectedRepo ? "illuminated" : ""}`} />

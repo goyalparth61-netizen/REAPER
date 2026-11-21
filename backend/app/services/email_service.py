@@ -34,11 +34,9 @@ class EmailService:
         </div>
         """
         
-        # Always log to structured log for immediate testing convenience
-        logger.info(f"[EMAIL SERVICE] Verification code for {to_email}: {code}")
-
         if not self.is_configured():
-            return True
+            logger.warning("Verification email could not be sent because SMTP is not configured.")
+            return False
 
         return self._send_smtp(to_email, subject, html_content)
 
@@ -58,10 +56,9 @@ class EmailService:
             <p style="color: #C9A96E; font-size: 11px;">Built by CiPher • Engineering autonomous software repair.</p>
         </div>
         """
-        logger.info(f"[EMAIL SERVICE] Password reset token for {to_email}: {token}")
-
         if not self.is_configured():
-            return True
+            logger.warning("Password reset email could not be sent because SMTP is not configured.")
+            return False
 
         return self._send_smtp(to_email, subject, html_content)
 

@@ -1,6 +1,7 @@
 import os
 import tempfile
 import shutil
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from typing import List, Dict, Any, Optional
@@ -8,8 +9,9 @@ from typing import List, Dict, Any, Optional
 from app.database.session import get_db
 from app.repositories.repair_repo import RepairRepository
 from app.tasks.repair_tasks import trigger_repair_execution
-from app.api.deps import get_optional_current_user
+from app.api.deps import get_current_user
 from app.models.user import User
+from app.repositories.repository_repo import RepositoryRepository
 from app.schemas.repair import (
     RepairCreateRequest,
     RepairResponse,
@@ -25,11 +27,16 @@ router = APIRouter(prefix="/repairs", tags=["Repairs"])
 @router.post("", response_model=Dict[str, Any])
 def create_repair(
     req: RepairCreateRequest,
-    current_user: User = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     repo_db = RepairRepository(db)
-    user_id = current_user.id if current_user else "usr-demo-01"
+    user_id = current_user.id
+    repository = None
+    if req.repository_id:
+        repository = RepositoryRepository(db).get_by_id(req.repository_id, user_id=user_id)
+        if repository is None:
+            raise HTTPException(status_code=404, detail="Repository not found.")
 
     # Create repair record in DB
     job = repo_db.create_repair(
@@ -38,6 +45,7 @@ def create_repair(
         issue_description=req.issue,
         failure_logs=req.failure_logs,
         user_id=user_id,
+        repository_id=repository.id if repository else None,
         is_demo=req.isDemo
     )
 
@@ -61,7 +69,8 @@ async def upload_project_archive(
     branch: Optional[str] = Form("main"),
     issue_description: Optional[str] = Form(""),
     failure_logs: Optional[str] = Form(""),
-    current_user: User = Depends(get_optional_current_user),
+    repository_id: Optional[str] = Form(None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -69,7 +78,8 @@ async def upload_project_archive(
     Validates against path traversal, oversized archives, and decompression attacks.
     """
     temp_dir = tempfile.mkdtemp(prefix="reaper_upload_")
-    archive_dest = os.path.join(temp_dir, file.filename or "archive.zip")
+    safe_filename = Path(file.filename or "archive.zip").name
+    archive_dest = os.path.join(temp_dir, safe_filename)
     extract_dest = os.path.join(temp_dir, "extracted")
 
     try:
@@ -80,7 +90,12 @@ async def upload_project_archive(
         # Validate and extract safely
         _, extracted_files = validate_and_extract_archive(archive_dest, extract_dest)
 
-        user_id = current_user.id if current_user else "usr-demo-01"
+        user_id = current_user.id
+        repository = None
+        if repository_id:
+            repository = RepositoryRepository(db).get_by_id(repository_id, user_id=user_id)
+            if repository is None:
+                raise HTTPException(status_code=404, detail="Repository not found.")
         repo_db = RepairRepository(db)
         job = repo_db.create_repair(
             repo_name=repo_name,
@@ -88,6 +103,7 @@ async def upload_project_archive(
             issue_description=issue_description or f"Local project archive repair ({len(extracted_files)} files)",
             failure_logs=failure_logs,
             user_id=user_id,
+            repository_id=repository.id if repository else None,
             is_demo=False
         )
 
@@ -115,12 +131,11 @@ async def upload_project_archive(
 
 @router.get("", response_model=List[Dict[str, Any]])
 def list_repairs(
-    current_user: User = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     repo_db = RepairRepository(db)
-    user_id = current_user.id if current_user else None
-    jobs = repo_db.list_repairs(user_id=user_id, limit=50)
+    jobs = repo_db.list_repairs(user_id=current_user.id, limit=50)
 
     return [
         {
@@ -138,27 +153,28 @@ def list_repairs(
 
 
 @router.get("/{repair_id}", response_model=RepairDetailResponse)
-def get_repair(repair_id: str, db: Session = Depends(get_db)):
+def get_repair(repair_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     repo_db = RepairRepository(db)
-    job = repo_db.get_by_id(repair_id)
+    job = repo_db.get_by_id(repair_id, user_id=current_user.id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repair run not found.")
     return job
 
 
 @router.post("/{repair_id}/stop")
-def stop_repair(repair_id: str, db: Session = Depends(get_db)):
+def stop_repair(repair_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     repo_db = RepairRepository(db)
-    job = repo_db.stop_repair(repair_id)
+    job = repo_db.get_by_id(repair_id, user_id=current_user.id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repair run not found.")
+    job = repo_db.stop_repair(repair_id)
     return {"success": True, "message": f"Repair operation {repair_id} halted by user.", "status": job.status}
 
 
 @router.get("/{repair_id}/logs", response_model=RepairLogsResponse)
-def get_repair_logs(repair_id: str, db: Session = Depends(get_db)):
+def get_repair_logs(repair_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     repo_db = RepairRepository(db)
-    job = repo_db.get_by_id(repair_id)
+    job = repo_db.get_by_id(repair_id, user_id=current_user.id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repair run not found.")
 
@@ -178,9 +194,10 @@ def get_repair_logs(repair_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{repair_id}/report", response_model=RepairReportResponse)
-def get_repair_report(repair_id: str, db: Session = Depends(get_db)):
+def get_repair_report(repair_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     repo_db = RepairRepository(db)
-    report = repo_db.get_report_by_repair_id(repair_id)
+    job = repo_db.get_by_id(repair_id, user_id=current_user.id)
+    report = repo_db.get_report_by_repair_id(repair_id) if job else None
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repair report is still generating or not found.")
     return report

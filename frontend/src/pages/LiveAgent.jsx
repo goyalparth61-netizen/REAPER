@@ -17,10 +17,6 @@ import {
 } from "lucide-react";
 import ReaperCoreIllustration from "../components/illustrations/ReaperCoreIllustration";
 import ReaperMascotLogo from "../components/branding/ReaperMascotLogo";
-import {
-  IconLiveAgent,
-  IconSafetyCenter
-} from "../components/icons/ReaperIcons";
 import { apiService } from "../services/apiService";
 
 export default function LiveAgent() {
@@ -182,7 +178,7 @@ export default function LiveAgent() {
                 1. Detection Agent
               </strong>
               <span className="status-pill status-completed" style={{ fontSize: "11px", padding: "3px 8px" }}>
-                {agents.detection_agent?.status || "ACTIVE"}
+                {agents.detection_agent?.status || "UNKNOWN"}
               </span>
             </div>
             <p style={{ color: "var(--text-sage)", fontSize: "12.5px", margin: "0 0 10px", lineHeight: "1.5" }}>
@@ -199,7 +195,7 @@ export default function LiveAgent() {
                 2. Diagnosis Agent
               </strong>
               <span className="status-pill status-completed" style={{ fontSize: "11px", padding: "3px 8px" }}>
-                {agents.diagnosis_agent?.status || (geminiAvail ? "ACTIVE" : "STANDBY")}
+                {agents.diagnosis_agent?.status || "UNKNOWN"}
               </span>
             </div>
             <p style={{ color: "var(--text-sage)", fontSize: "12.5px", margin: "0 0 10px", lineHeight: "1.5" }}>
@@ -218,7 +214,7 @@ export default function LiveAgent() {
                 3. Repair Agent
               </strong>
               <span className="status-pill status-completed" style={{ fontSize: "11px", padding: "3px 8px" }}>
-                {agents.repair_agent?.status || (geminiAvail ? "ACTIVE" : "STANDBY")}
+                {agents.repair_agent?.status || "UNKNOWN"}
               </span>
             </div>
             <p style={{ color: "var(--text-sage)", fontSize: "12.5px", margin: "0 0 10px", lineHeight: "1.5" }}>
@@ -237,7 +233,7 @@ export default function LiveAgent() {
                 4. Verification Agent
               </strong>
               <span className={`status-pill ${dockerAvail ? "status-completed" : "status-waiting"}`} style={{ fontSize: "11px", padding: "3px 8px" }}>
-                {dockerAvail ? "ACTIVE" : "NO DOCKER"}
+                {agents.verification_agent?.status || "UNKNOWN"}
               </span>
             </div>
             <p style={{ color: "var(--text-sage)", fontSize: "12.5px", margin: "0 0 10px", lineHeight: "1.5" }}>
@@ -256,7 +252,7 @@ export default function LiveAgent() {
                 5. Reporting Agent
               </strong>
               <span className="status-pill status-completed" style={{ fontSize: "11px", padding: "3px 8px" }}>
-                ACTIVE
+                {agents.reporting_agent?.status || "UNKNOWN"}
               </span>
             </div>
             <p style={{ color: "var(--text-sage)", fontSize: "12.5px", margin: "0 0 10px", lineHeight: "1.5" }}>
@@ -277,7 +273,7 @@ export default function LiveAgent() {
             <div>
               <span>Docker Daemon Availability</span>
               <strong style={{ color: dockerAvail ? "var(--accent-emerald)" : "var(--accent-champagne)" }}>
-                {dockerAvail ? "Active & Verified" : "Not Running on Host"}
+                {dockerAvail ? "Docker daemon available" : "Docker daemon unavailable"}
               </strong>
             </div>
             <div>

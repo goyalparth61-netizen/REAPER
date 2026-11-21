@@ -3,6 +3,7 @@ import shutil
 import tempfile
 import subprocess
 import time
+import uuid
 from typing import Dict, Any, Optional
 
 from app.core.config import settings
@@ -103,8 +104,12 @@ class DockerSandbox:
                 patch_file = os.path.join(temp_dir, "patch.diff")
                 with open(patch_file, "w", encoding="utf-8") as f:
                     f.write(patch_content)
+                runner_name = f"_reaper_runner_{uuid.uuid4().hex}.py"
+                shutil.copy2(os.path.join(os.path.dirname(__file__), "apply_patch.py"), os.path.join(temp_dir, runner_name))
+            else:
+                runner_name = None
 
-            return self._run_in_docker(temp_dir, test_command, start_time)
+            return self._run_in_docker(temp_dir, test_command, start_time, runner_name)
 
         finally:
             # Automatic cleanup of temporary host workspace
@@ -113,7 +118,7 @@ class DockerSandbox:
             except Exception as e:
                 logger.warning(f"Error cleaning up sandbox workspace: {e}")
 
-    def _run_in_docker(self, workspace_dir: str, command: str, start_time: float) -> SandboxResult:
+    def _run_in_docker(self, workspace_dir: str, command: str, start_time: float, runner_name: Optional[str] = None) -> SandboxResult:
         """
         Run test command inside restricted Docker container:
         - Non-root user (1000:1000)
@@ -123,8 +128,10 @@ class DockerSandbox:
         - Security options (no-new-privileges)
         - Read-write ephemeral workspace mount
         """
+        container_name = f"reaper-verify-{uuid.uuid4().hex[:12]}"
         docker_cmd = [
             "docker", "run", "--rm",
+            "--name", container_name,
             "--user", "1000:1000",
             f"--memory={self.mem_limit_mb}m",
             f"--cpus={self.cpu_limit}",
@@ -134,8 +141,11 @@ class DockerSandbox:
             "-v", f"{workspace_dir}:/workspace:rw",
             "-w", "/workspace",
             "python:3.12-slim",
-            "sh", "-c", command
         ]
+        if runner_name:
+            docker_cmd.extend(["python", f"/workspace/{runner_name}", "/workspace/patch.diff", command])
+        else:
+            docker_cmd.extend(["sh", "-c", command])
 
         try:
             proc = subprocess.run(
@@ -156,6 +166,10 @@ class DockerSandbox:
             )
 
         except subprocess.TimeoutExpired:
+            try:
+                subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=5)
+            except Exception:
+                logger.error("Timed-out sandbox container cleanup could not be confirmed.")
             duration = round(time.time() - start_time, 2)
             return SandboxResult(
                 exit_code=124,

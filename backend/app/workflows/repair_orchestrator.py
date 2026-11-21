@@ -11,7 +11,6 @@ from app.agents.verification_agent import VerificationAgent
 from app.agents.reporting_agent import ReportingAgent
 from app.agents.code_understanding_agent import CodeUnderstandingAgent
 from app.agents.patch_review_agent import PatchReviewAgent
-from app.services.github_service import github_service
 from app.sandbox.docker_sandbox import sandbox
 from app.core.logging import logger
 
@@ -149,22 +148,12 @@ class RepairOrchestrator:
             is_verified = verif_out.data.get("verified", False)
             docker_available = verif_out.data.get("sandbox_available", False)
 
-            # Stage 8: CREATING_PR (Only if verified and human approval pending)
+            # Do not call an external GitHub integration automatically. This
+            # project has no authenticated approval workflow yet.
             pr_data = {}
             if is_verified:
-                self._transition(repair_id, RepairStageEnum.CREATING_PR, "Drafting non-destructive Pull Request (Human Approval Mandatory)...")
-                pr_data = github_service.create_pull_request(
-                    repo_full_name=job.repo_name,
-                    title=f"fix(autonomous): {diag_out.data.get('fault_category', 'bug').lower().replace('_', ' ')}",
-                    body=(
-                        f"## REAPER Autonomous Repair Report\n\n"
-                        f"**Root Cause:** {diag_out.data['root_cause']}\n\n"
-                        f"**Verification:** Test suites passed inside isolated sandbox.\n\n"
-                        f"*Human approval required before merging.*"
-                    ),
-                    head_branch=f"reaper/fix-{repair_id}",
-                    base_branch=job.branch
-                )
+                self._transition(repair_id, RepairStageEnum.CREATING_PR, "Verification finished. Waiting for explicit human approval before any GitHub action.")
+                pr_data = {"status": "AWAITING_HUMAN_APPROVAL", "human_approval_required": True}
                 context["pull_request"] = pr_data
 
             # Stage 9: REPORTING (Reporting Agent)
@@ -176,7 +165,10 @@ class RepairOrchestrator:
                 summary=report_data["summary"],
                 root_cause=diag_out.data["root_cause"],
                 patch_summary=repair_out.data["rationale"],
-                security_review="Full AST and prompt-injection policy compliance verified."
+                security_review=(
+                    f"Static review: {review_out.data.get('review_summary', 'No review summary')}; "
+                    "syntax validation was not performed. Human approval is pending."
+                )
             )
 
             # Stage 10: Final State Decision
@@ -190,7 +182,8 @@ class RepairOrchestrator:
                     "status": "COMPLETED",
                     "report_id": rep.id,
                     "patch": repair_out.data["diff_content"],
-                    "pr_url": pr_data.get("pr_url")
+                    "approval_status": pr_data.get("status", "NOT_APPLICABLE"),
+                    "pr_url": None
                 }
             elif not docker_available:
                 # Docker sandbox unavailable - refuse to claim verification succeeded

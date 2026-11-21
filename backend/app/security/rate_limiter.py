@@ -7,6 +7,7 @@ from app.core.config import settings
 
 # In-memory sliding window rate limiter
 _request_records: Dict[str, List[float]] = defaultdict(list)
+_auth_request_records: Dict[str, List[float]] = defaultdict(list)
 
 
 def check_rate_limit(request: Request):
@@ -28,3 +29,14 @@ def check_rate_limit(request: Request):
         )
 
     _request_records[client_ip].append(now)
+
+
+def check_auth_rate_limit(request: Request):
+    """Limit credential and recovery endpoints to 10 requests per minute/IP."""
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    records = [stamp for stamp in _auth_request_records[client_ip] if stamp > now - 60]
+    if len(records) >= 10:
+        raise HTTPException(status_code=429, detail="Too many authentication requests. Try again in one minute.")
+    records.append(now)
+    _auth_request_records[client_ip] = records

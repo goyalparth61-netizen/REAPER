@@ -20,8 +20,8 @@ export function AuthProvider({ children }) {
 
     async function init() {
       try {
-        const session = authService.getSession();
-        if (session.isAuthenticated) {
+        const session = await authService.restoreSession();
+        if (session) {
           setUser(session.user);
           setToken(session.token);
           setIsAuthenticated(true);
@@ -78,8 +78,8 @@ export function AuthProvider({ children }) {
     return result;
   }
 
-  async function signup({ fullName, email, password }) {
-    const result = await authService.signup({ fullName, email, password });
+  async function signup({ fullName, username, email, password, confirmPassword }) {
+    const result = await authService.signup({ fullName, username, email, password, confirmPassword });
     if (result.requires_verification) {
       setPendingEmail(result.email || email);
       if (result.demo_verification_code) {
@@ -134,14 +134,6 @@ export function AuthProvider({ children }) {
     return result;
   }
 
-  async function quickDemoLogin() {
-    return await login({
-      email: "demo@reaper.ai",
-      password: "Password123!",
-      rememberMe: true
-    });
-  }
-
   async function logout() {
     await authService.logout();
     setUser(null);
@@ -171,7 +163,6 @@ export function AuthProvider({ children }) {
     resendVerification,
     forgotPassword,
     resetPassword,
-    quickDemoLogin,
     logout,
     switchView,
     setPendingEmail

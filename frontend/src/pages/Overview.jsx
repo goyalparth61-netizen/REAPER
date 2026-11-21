@@ -3,7 +3,6 @@ import {
   Activity,
   Lock,
   GitBranch,
-  Sparkles,
   ChevronRight,
   CheckCircle2,
   Users
@@ -21,11 +20,9 @@ import RepairWorkspace from "../components/RepairWorkspace";
 import DocumentationModal from "../components/DocumentationModal";
 import GitHubConnectModal from "../components/GitHubConnectModal";
 import { apiService } from "../services/apiService";
-import { githubService } from "../services/githubService";
 
 export default function Overview({ onNavigate }) {
   const [backend, setBackend] = useState({ online: false, state: "IDLE", active_tasks: 0 });
-  const [authStatus, setAuthStatus] = useState(githubService.getStatus());
   const [docModalOpen, setDocModalOpen] = useState(false);
   const [githubModalOpen, setGithubModalOpen] = useState(false);
 
@@ -36,7 +33,6 @@ export default function Overview({ onNavigate }) {
       const res = await apiService.getStatus();
       if (active) {
         setBackend(res);
-        setAuthStatus(githubService.getStatus());
       }
     }
 
@@ -48,13 +44,6 @@ export default function Overview({ onNavigate }) {
       clearInterval(timer);
     };
   }, []);
-
-  function handleQuickDemo() {
-    githubService.setDemoMode(true);
-    setAuthStatus(githubService.getStatus());
-    const el = document.getElementById("repair-workspace");
-    if (el) el.scrollIntoView({ behavior: "smooth" });
-  }
 
   return (
     <div className="homepage-container animate-page">
@@ -102,17 +91,6 @@ export default function Overview({ onNavigate }) {
               <span>Launch Repair Workspace</span>
             </a>
 
-            {!authStatus.isConnected && (
-              <button
-                className="secondary-button hero-demo-btn"
-                onClick={handleQuickDemo}
-                title="Load sample repositories for testing"
-              >
-                <Sparkles size={15} style={{ color: "var(--accent-emerald)" }} />
-                <span>Quick Demo Mode</span>
-              </button>
-            )}
-
             <button
               className="secondary-button hero-doc-btn"
               onClick={() => onNavigate && onNavigate("Team")}
@@ -137,7 +115,7 @@ export default function Overview({ onNavigate }) {
             <div className="trust-divider">•</div>
             <div className="trust-item">
               <CheckCircle2 size={14} style={{ color: "var(--accent-mint)" }} />
-              <span>100% Regression Test Validation</span>
+              <span>Regression testing before approval</span>
             </div>
           </div>
         </div>

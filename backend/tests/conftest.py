@@ -1,5 +1,6 @@
 import os
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -9,6 +10,7 @@ from app.database.base import Base
 from app.database.session import get_db
 from app.models.user import User
 from app.core.security import hash_password
+from app.main import app
 
 # In-memory SQLite database for test speed and isolation
 test_engine = create_engine(

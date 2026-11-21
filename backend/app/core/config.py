@@ -1,4 +1,5 @@
 import os
+import secrets
 from typing import List, Optional
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
@@ -28,10 +29,10 @@ class Settings(BaseModel):
     USE_SQLITE_FALLBACK: bool = os.getenv("USE_SQLITE_FALLBACK", "false").lower() in ("true", "1", "t")
 
     # JWT Authentication
-    JWT_SECRET_KEY: str = os.getenv(
-        "JWT_SECRET_KEY",
-        "reaper-secret-super-secure-key-2026-argon2-sha256-jwt-cipher-lead-architect-key"
-    )
+    # Development-only ephemeral key when unset; production must supply a
+    # persistent high-entropy secret so tokens cannot be forged or invalidated
+    # unpredictably across workers/restarts.
+    JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(48)
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
     REFRESH_TOKEN_EXPIRE_DAYS: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
@@ -91,3 +92,7 @@ class Settings(BaseModel):
 
 
 settings = Settings()
+
+if settings.APP_ENV.lower() in {"production", "prod"}:
+    if not os.getenv("JWT_SECRET_KEY") or len(settings.JWT_SECRET_KEY) < 32:
+        raise RuntimeError("Production requires JWT_SECRET_KEY with at least 32 characters.")

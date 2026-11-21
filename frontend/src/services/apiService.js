@@ -15,6 +15,27 @@ function getAuthHeaders() {
   return headers;
 }
 
+async function authorizedFetch(url, options = {}) {
+  const response = await fetch(url, options);
+  if (response.status !== 401) return response;
+  const refreshToken = localStorage.getItem("reaper_refresh_token") || sessionStorage.getItem("reaper_refresh_token");
+  if (!refreshToken) return response;
+  const rotated = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: refreshToken })
+  }).catch(() => null);
+  if (!rotated?.ok) return response;
+  const tokens = await rotated.json();
+  const useLocal = Boolean(localStorage.getItem("reaper_auth_token"));
+  const storage = useLocal ? localStorage : sessionStorage;
+  storage.setItem("reaper_auth_token", tokens.access_token);
+  storage.setItem("reaper_refresh_token", tokens.refresh_token);
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", `Bearer ${tokens.access_token}`);
+  return fetch(url, { ...options, headers });
+}
+
 export const apiService = {
   baseUrl: API_BASE_URL,
 
@@ -38,7 +59,8 @@ export const apiService = {
    */
   async getStatus() {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/status`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/status`, {
+        headers: getAuthHeaders(),
         signal: AbortSignal.timeout(4000)
       });
       if (!res.ok) throw new Error(`Status HTTP ${res.status}`);
@@ -66,7 +88,7 @@ export const apiService = {
    */
   async getAgentsStatus() {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/agents/status`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/agents/status`, {
         headers: getAuthHeaders(),
         signal: AbortSignal.timeout(5000)
       });
@@ -88,7 +110,7 @@ export const apiService = {
    */
   async getStats() {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/dashboard/stats`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/v1/dashboard/stats`, {
         headers: getAuthHeaders(),
         signal: AbortSignal.timeout(4000)
       });
@@ -102,7 +124,7 @@ export const apiService = {
       success_rate: 0,
       total_repositories: 0,
       average_repair_time_seconds: 0,
-      security_score: 100
+      security_score: 0
     };
   },
 
@@ -110,21 +132,19 @@ export const apiService = {
    * List connected repositories
    */
   async getRepositories() {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/repositories`, {
-        headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(5000)
-      });
-      if (res.ok) return await res.json();
-    } catch {}
-    return [];
+    const res = await authorizedFetch(`${API_BASE_URL}/api/repositories`, {
+      headers: getAuthHeaders(),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) throw new Error(`Repositories HTTP ${res.status}`);
+    return await res.json();
   },
 
   /**
    * Connect a new repository
    */
   async createRepository(repoData) {
-    const res = await fetch(`${API_BASE_URL}/api/repositories`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/repositories`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify(repoData)
@@ -140,7 +160,7 @@ export const apiService = {
    * Delete repository
    */
   async deleteRepository(repositoryId) {
-    const res = await fetch(`${API_BASE_URL}/api/repositories/${repositoryId}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/repositories/${repositoryId}`, {
       method: "DELETE",
       headers: getAuthHeaders()
     });
@@ -152,7 +172,7 @@ export const apiService = {
    */
   async getRuns() {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/runs`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/runs`, {
         signal: AbortSignal.timeout(4000)
       });
       if (!res.ok) throw new Error(`Runs HTTP ${res.status}`);
@@ -174,11 +194,12 @@ export const apiService = {
    * Dispatch repair operation to genuine backend
    */
   async dispatchRepair({ repo, branch, issueDescription, failureLogs, isDemo }) {
-    const res = await fetch(`${API_BASE_URL}/api/repair`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/repair`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify({
         repo: repo.fullName || repo.name,
+        repository_id: repo.id,
         branch: branch || repo.defaultBranch || "main",
         issue: issueDescription || "",
         failure_logs: failureLogs || issueDescription || "",
@@ -205,7 +226,7 @@ export const apiService = {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
-    const res = await fetch(`${API_BASE_URL}/api/v1/repairs/upload`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/v1/repairs/upload`, {
       method: "POST",
       headers,
       body: formData
@@ -224,7 +245,7 @@ export const apiService = {
    */
   async getRepairDetail(repairId) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/repairs/${repairId}`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/v1/repairs/${repairId}`, {
         headers: getAuthHeaders(),
         signal: AbortSignal.timeout(5000)
       });
@@ -238,7 +259,7 @@ export const apiService = {
    */
   async stopRepair(repairId) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/repairs/${repairId}/stop`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/v1/repairs/${repairId}/stop`, {
         method: "POST",
         headers: getAuthHeaders()
       });
@@ -252,7 +273,7 @@ export const apiService = {
    */
   async getRepairLogs(repairId) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/repairs/${repairId}/logs`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/v1/repairs/${repairId}/logs`, {
         headers: getAuthHeaders()
       });
       if (res.ok) return await res.json();
@@ -265,11 +286,24 @@ export const apiService = {
    */
   async getRepairReport(repairId) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/repairs/${repairId}/report`, {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/v1/repairs/${repairId}/report`, {
         headers: getAuthHeaders()
       });
       if (res.ok) return await res.json();
     } catch {}
     return null;
+  },
+
+  async changePassword({ currentPassword, newPassword }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/v1/auth/change-password`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.detail || `Password update failed (HTTP ${res.status}).`);
+    }
+    return await res.json();
   }
 };

@@ -17,7 +17,9 @@ def test_log_analysis_agent():
     assert any("payment.ts:48" in c for c in out.data["culprit_locations"])
 
 
-def test_root_cause_analysis_agent():
+def test_root_cause_analysis_agent(monkeypatch):
+    from app.integrations.gemini_service import gemini_service
+    monkeypatch.setattr(gemini_service, "is_available", lambda: False)
     agent = RootCauseAnalysisAgent()
     context = {
         "repo": "reaper-engine/payment-gateway",

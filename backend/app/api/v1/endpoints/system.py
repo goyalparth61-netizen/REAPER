@@ -14,6 +14,7 @@ router = APIRouter(tags=["System"])
 
 
 @router.get("/health")
+@router.get("/system/health")
 def health():
     return {
         "status": "healthy",
@@ -47,12 +48,24 @@ def system_status(db: Session = Depends(get_db)):
 
 
 @router.get("/agents/status")
+@router.get("/system/agents")
 def agents_status(db: Session = Depends(get_db)):
     """
     Returns authentic live telemetry for all 5 canonical REAPER agents.
     """
     docker_ok = sandbox.is_docker_available()
     gemini_ok = gemini_service.is_available()
+    active_job = db.query(RepairJob).filter(
+        RepairJob.status.in_(["RECEIVED", "VALIDATING", "INVESTIGATING", "REPRODUCING", "DIAGNOSING", "PATCHING", "POLICY_CHECK", "TESTING", "RETRYING", "CREATING_PR"])
+    ).order_by(RepairJob.updated_at.desc()).first()
+    stage = active_job.current_stage if active_job else None
+
+    def agent_state(enabled: bool, stage_name: str, blocked: bool = False) -> str:
+        if not enabled:
+            return "DISABLED"
+        if blocked:
+            return "BLOCKED"
+        return "RUNNING" if stage == stage_name else "IDLE"
 
     return {
         "engine": "REAPER",
@@ -65,31 +78,31 @@ def agents_status(db: Session = Depends(get_db)):
             "detection_agent": {
                 "name": "DetectionAgent",
                 "role": "Failure Signal Identification & AST/Trace Frame Extraction",
-                "status": "ACTIVE" if settings.ENABLE_DETECTION_AGENT else "DISABLED",
+                "status": agent_state(settings.ENABLE_DETECTION_AGENT, "INVESTIGATING"),
                 "mode": "deterministic_ast"
             },
             "diagnosis_agent": {
                 "name": "DiagnosisAgent",
                 "role": "Root Cause Isolation & Cascading Failure Disambiguation",
-                "status": "ACTIVE" if (settings.ENABLE_DIAGNOSIS_AGENT and gemini_ok) else "HEURISTIC_STANDBY",
+                "status": agent_state(settings.ENABLE_DIAGNOSIS_AGENT, "DIAGNOSING"),
                 "mode": "gemini_reasoning" if gemini_ok else "ast_heuristic"
             },
             "repair_agent": {
                 "name": "RepairAgent",
                 "role": "Surgical Unified Diff Synthesis & Patch Minimization",
-                "status": "ACTIVE" if (settings.ENABLE_REPAIR_AGENT and gemini_ok) else "HEURISTIC_STANDBY",
+                "status": agent_state(settings.ENABLE_REPAIR_AGENT, "PATCHING"),
                 "mode": "gemini_synthesis" if gemini_ok else "targeted_template"
             },
             "verification_agent": {
                 "name": "VerificationAgent",
                 "role": "Hermetic Container Sandbox Verification & Regression Shield",
-                "status": "ACTIVE" if docker_ok else "DOCKER_UNAVAILABLE",
+                "status": agent_state(settings.ENABLE_VERIFICATION_AGENT, "TESTING", blocked=not docker_ok),
                 "mode": "docker_container" if docker_ok else "blocked_no_docker"
             },
             "reporting_agent": {
                 "name": "ReportingAgent",
                 "role": "Structured Telemetry, Audit Trails & Human PR Packaging",
-                "status": "ACTIVE",
+                "status": agent_state(True, "REPORTING"),
                 "mode": "persisted_audit"
             }
         }

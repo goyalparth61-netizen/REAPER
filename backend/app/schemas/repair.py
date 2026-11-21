@@ -5,6 +5,7 @@ from datetime import datetime
 
 class RepairCreateRequest(BaseModel):
     repo: str
+    repository_id: Optional[str] = None
     branch: Optional[str] = "main"
     issue: Optional[str] = ""
     failure_logs: Optional[str] = ""

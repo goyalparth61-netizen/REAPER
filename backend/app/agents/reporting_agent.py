@@ -20,6 +20,7 @@ class ReportingAgent(BaseAgent):
         diagnosis = context.get("diagnosis", {})
         patch = context.get("patch", {})
         verification = context.get("verification", {})
+        review = context.get("review", {})
         is_demo = context.get("is_demo", False)
 
         root_cause = diagnosis.get("root_cause", "Undetermined defect")
@@ -76,9 +77,11 @@ class ReportingAgent(BaseAgent):
                 "stderr_preview": stderr[:500] if stderr else ""
             },
             "security_audit": {
-                "policy_approved": verification.get("policy_approved", True),
-                "ast_checks": "Passed",
-                "human_approval_required": True
+                "policy_approved": review.get("policy_approved", False),
+                "diff_structure_valid": review.get("diff_structure_valid", False),
+                "syntax_check": "NOT_PERFORMED",
+                "human_approval_required": True,
+                "approval_status": "PENDING"
             }
         }
 

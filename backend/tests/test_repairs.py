@@ -42,6 +42,12 @@ def test_repair_orchestrator_complete_workflow(db_session, monkeypatch):
     """
     Test full orchestrator workflow with verified sandbox execution.
     """
+    # Keep this workflow test deterministic even when a developer has a real
+    # Gemini key in backend/.env. Provider behavior belongs in an explicit
+    # integration test, not in the unit test's heuristic diagnosis assertions.
+    from app.integrations.gemini_service import gemini_service
+    monkeypatch.setattr(gemini_service, "is_available", lambda: False)
+
     # Mock sandbox to simulate successful containerized verification
     monkeypatch.setattr(
         sandbox,

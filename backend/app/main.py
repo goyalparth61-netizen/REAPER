@@ -40,10 +40,14 @@ from app.schemas.auth import (
     VerifyEmailRequest,
     ResendVerificationRequest,
     ForgotPasswordRequest,
-    ResetPasswordRequest
+    ResetPasswordRequest,
+    RefreshTokenRequest
 )
 from app.schemas.repair import RepairCreateRequest
 from app.schemas.repository import RepositoryCreateRequest
+from app.api.deps import get_current_user
+from app.models.user import User
+from app.security.rate_limiter import check_auth_rate_limit
 
 
 @asynccontextmanager
@@ -119,46 +123,68 @@ def api_health():
 # ============================================================================
 
 @app.get("/api/agents/status")
-def direct_agents_status(db: Session = Depends(get_db)):
+def direct_agents_status(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return agents_status(db=db)
 
 
 @app.post("/api/repairs")
 def direct_create_repair(
     req: RepairCreateRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    return create_repair(req=req, current_user=None, db=db)
+    return create_repair(req=req, current_user=current_user, db=db)
 
 
 @app.get("/api/repairs")
-def direct_list_repairs(db: Session = Depends(get_db)):
-    return list_repairs(current_user=None, db=db)
+def direct_list_repairs(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return list_repairs(current_user=current_user, db=db)
 
 
 @app.get("/api/repairs/{task_id}")
-def direct_get_repair(task_id: str, db: Session = Depends(get_db)):
-    return get_repair(repair_id=task_id, db=db)
+def direct_get_repair(task_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return get_repair(repair_id=task_id, current_user=current_user, db=db)
 
 
 @app.get("/api/repairs/{task_id}/report")
-def direct_get_repair_report(task_id: str, db: Session = Depends(get_db)):
-    return get_repair_report(repair_id=task_id, db=db)
+def direct_get_repair_report(task_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return get_repair_report(repair_id=task_id, current_user=current_user, db=db)
+
+
+@app.post("/api/repairs/upload")
+async def direct_upload_project_archive(
+    file: UploadFile = File(...),
+    repo_name: Optional[str] = Form("local/uploaded-project"),
+    branch: Optional[str] = Form("main"),
+    issue_description: Optional[str] = Form(""),
+    failure_logs: Optional[str] = Form(""),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return await upload_project_archive(
+        file=file,
+        repo_name=repo_name,
+        branch=branch,
+        issue_description=issue_description,
+        failure_logs=failure_logs,
+        current_user=current_user,
+        db=db
+    )
 
 
 @app.get("/api/repositories")
-def direct_list_repositories(db: Session = Depends(get_db)):
-    return list_repositories(current_user=None, db=db)
+def direct_list_repositories(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return list_repositories(current_user=current_user, db=db)
 
 
 @app.post("/api/repositories", status_code=status.HTTP_201_CREATED)
-def direct_create_repository(req: RepositoryCreateRequest, db: Session = Depends(get_db)):
-    return create_repository(req=req, current_user=None, db=db)
+def direct_create_repository(req: RepositoryCreateRequest, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return create_repository(req=req, current_user=current_user, db=db)
 
 
 @app.delete("/api/repositories/{repository_id}")
-def direct_delete_repository(repository_id: str, db: Session = Depends(get_db)):
-    return delete_repository(repository_id=repository_id, db=db)
+def direct_delete_repository(repository_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return delete_repository(repository_id=repository_id, current_user=current_user, db=db)
 
 
 # ============================================================================
@@ -166,14 +192,14 @@ def direct_delete_repository(repository_id: str, db: Session = Depends(get_db)):
 # ============================================================================
 
 @app.get("/api/status")
-def api_status_legacy(db: Session = Depends(get_db)):
+def api_status_legacy(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return status_endpoint(db=db)
 
 
 @app.get("/api/runs")
-def api_runs_legacy(db: Session = Depends(get_db)):
+def api_runs_legacy(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     repo = RepairRepository(db)
-    repairs = repo.list_repairs(limit=30)
+    repairs = repo.list_repairs(user_id=current_user.id, limit=30)
     return {
         "runs": [
             {
@@ -192,7 +218,7 @@ def api_runs_legacy(db: Session = Depends(get_db)):
 
 
 @app.post("/api/repair")
-async def api_repair_legacy(request: Request, db: Session = Depends(get_db)):
+async def api_repair_legacy(request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     data = await request.json()
     repo_name = data.get("repo", "reaper-engine/payment-gateway")
     branch = data.get("branch", "main")
@@ -207,17 +233,17 @@ async def api_repair_legacy(request: Request, db: Session = Depends(get_db)):
         failure_logs=failure_logs,
         isDemo=is_demo
     )
-    return create_repair(req=req, current_user=None, db=db)
+    return create_repair(req=req, current_user=current_user, db=db)
 
 
 # Auth Legacy Endpoints
-@app.post("/api/auth/signup")
+@app.post("/api/auth/signup", dependencies=[Depends(check_auth_rate_limit)])
 def legacy_signup(req: UserRegisterRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
     return service.register(req)
 
 
-@app.post("/api/auth/login")
+@app.post("/api/auth/login", dependencies=[Depends(check_auth_rate_limit)])
 def legacy_login(req: UserLoginRequest, request: Request, db: Session = Depends(get_db)):
     service = AuthService(db)
     ip = request.client.host if request.client else None
@@ -225,25 +251,30 @@ def legacy_login(req: UserLoginRequest, request: Request, db: Session = Depends(
     return service.login(req, ip=ip, user_agent=ua)
 
 
-@app.post("/api/auth/verify-email")
+@app.post("/api/auth/refresh", dependencies=[Depends(check_auth_rate_limit)])
+def legacy_refresh(req: RefreshTokenRequest, db: Session = Depends(get_db)):
+    return AuthService(db).refresh_access_token(req.refresh_token)
+
+
+@app.post("/api/auth/verify-email", dependencies=[Depends(check_auth_rate_limit)])
 def legacy_verify_email(req: VerifyEmailRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
     return service.verify_email(req.email, req.code)
 
 
-@app.post("/api/auth/resend-verification")
+@app.post("/api/auth/resend-verification", dependencies=[Depends(check_auth_rate_limit)])
 def legacy_resend_verification(req: ResendVerificationRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
     return service.resend_verification(req.email)
 
 
-@app.post("/api/auth/forgot-password")
+@app.post("/api/auth/forgot-password", dependencies=[Depends(check_auth_rate_limit)])
 def legacy_forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
     return service.forgot_password(req.email)
 
 
-@app.post("/api/auth/reset-password")
+@app.post("/api/auth/reset-password", dependencies=[Depends(check_auth_rate_limit)])
 def legacy_reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
     service = AuthService(db)
     return service.reset_password(req.email, req.token, req.new_password)
@@ -256,6 +287,7 @@ def legacy_me(authorization: Optional[str] = Header(None), db: Session = Depends
     return {
         "id": current_user.id,
         "email": current_user.email,
+        "username": current_user.username,
         "full_name": current_user.full_name,
         "role": current_user.role,
         "is_verified": current_user.is_verified
@@ -263,7 +295,7 @@ def legacy_me(authorization: Optional[str] = Header(None), db: Session = Depends
 
 
 @app.post("/api/auth/logout")
-def legacy_logout(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+def legacy_logout(req: Optional[RefreshTokenRequest] = None, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
     service = AuthService(db)
-    token = authorization.split(" ")[1] if authorization and authorization.startswith("Bearer ") else None
+    token = req.refresh_token if req else (authorization.split(" ")[1] if authorization and authorization.startswith("Bearer ") else None)
     return service.logout(token)

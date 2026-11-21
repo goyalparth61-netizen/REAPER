@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
-  Sparkles,
   ShieldCheck,
   KeyRound,
   ArrowLeft
@@ -31,13 +30,13 @@ export default function AuthPage() {
     resendVerification,
     forgotPassword,
     resetPassword,
-    quickDemoLogin,
     switchView
   } = useAuth();
 
   // Form states
   const [formData, setFormData] = useState({
     fullName: "",
+    username: "",
     email: pendingEmail || "",
     password: "",
     confirmPassword: "",
@@ -84,7 +83,7 @@ export default function AuthPage() {
     setSuccess("");
 
     if (!formData.email || !formData.password) {
-      setError("Please provide both email and password.");
+      setError("Please provide your email or username and password.");
       return;
     }
 
@@ -119,6 +118,10 @@ export default function AuthPage() {
       setError("Please enter a valid work or personal email.");
       return;
     }
+    if (!formData.username.trim()) {
+      setError("Please choose a username.");
+      return;
+    }
     if (formData.password.length < 8) {
       setError("Password must contain at least 8 characters.");
       return;
@@ -132,8 +135,10 @@ export default function AuthPage() {
     try {
       const res = await signup({
         fullName: formData.fullName,
+        username: formData.username,
         email: formData.email,
-        password: formData.password
+        password: formData.password,
+        confirmPassword: formData.confirmPassword
       });
       setSuccess(res.message || "Account created! Verification code sent.");
     } catch (err) {
@@ -240,19 +245,6 @@ export default function AuthPage() {
     }
   }
 
-  // Quick Demo Login helper
-  async function handleQuickDemo() {
-    setError("");
-    setSuccess("Authenticating with demo engineer credentials...");
-    setLoading(true);
-    try {
-      await quickDemoLogin();
-    } catch (err) {
-      setError(err.message || "Quick demo login failed.");
-      setLoading(false);
-    }
-  }
-
   return (
     <div className="reaper-auth-page">
       <ObsidianBackground />
@@ -317,11 +309,11 @@ export default function AuthPage() {
                     <input
                       id="login-email"
                       name="email"
-                      type="email"
+                      type="text"
                       value={formData.email}
                       onChange={handleChange}
-                      placeholder="engineer@reaper.ai"
-                      autoComplete="email"
+                      placeholder="Email or username"
+                      autoComplete="username"
                       required
                     />
                   </div>
@@ -396,25 +388,6 @@ export default function AuthPage() {
                 </button>
               </form>
 
-              {/* Quick Demo Login Option */}
-              <div className="auth-quick-demo-divider">
-                <span>or test immediately</span>
-              </div>
-
-              <button
-                type="button"
-                className="auth-demo-shortcut-btn"
-                onClick={handleQuickDemo}
-                disabled={loading}
-                title="Log in with demo@reaper.ai / Password123!"
-              >
-                <Sparkles size={16} className="demo-icon" />
-                <div className="demo-btn-text">
-                  <strong>Quick Demo Login</strong>
-                  <small>Instant access as Lead Engineer (demo@reaper.ai)</small>
-                </div>
-              </button>
-
               <div className="auth-switch-prompt">
                 <span>Don't have an account?</span>{" "}
                 <button
@@ -470,6 +443,24 @@ export default function AuthPage() {
                       onChange={handleChange}
                       placeholder="engineer@company.com"
                       autoComplete="email"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="signup-username">Username</label>
+                  <div className="auth-input-wrapper">
+                    <User size={16} className="input-prefix-icon" />
+                    <input
+                      id="signup-username"
+                      name="username"
+                      type="text"
+                      value={formData.username}
+                      onChange={handleChange}
+                      placeholder="Choose a username"
+                      autoComplete="username"
+                      minLength={3}
                       required
                     />
                   </div>

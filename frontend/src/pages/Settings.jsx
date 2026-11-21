@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Save,
   Check,
@@ -8,10 +8,24 @@ import {
 import { IconSafetyCenter, IconRepo } from "../components/icons/ReaperIcons";
 import ReaperMascotLogo from "../components/branding/ReaperMascotLogo";
 import { githubService } from "../services/githubService";
+import { useAuth } from "../context/AuthContext";
+import { apiService } from "../services/apiService";
 
 export default function Settings() {
-  const [activeTab, setActiveTab] = useState("general");
+  const [activeTab, setActiveTab] = useState("account");
   const [saved, setSaved] = useState(false);
+  const { user, logout } = useAuth();
+  const [accountStats, setAccountStats] = useState(null);
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [passwordMessage, setPasswordMessage] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+
+  useEffect(() => {
+    Promise.all([apiService.getStats(), apiService.getRepositories()]).then(([stats, repos]) => {
+      setAccountStats({ ...stats, repositories: repos.length });
+    }).catch(() => setAccountStats(null));
+  }, []);
 
   // User-configurable settings
   const [strategy, setStrategy] = useState("cautious");
@@ -51,6 +65,9 @@ export default function Settings() {
 
       {/* Settings Navigation Tabs */}
       <div className="settings-tabs-bar">
+        <button className={`settings-tab-btn ${activeTab === "account" ? "active" : ""}`} onClick={() => setActiveTab("account")} type="button">
+          <IconRepo size={15} /><span>Account</span>
+        </button>
         <button
           className={`settings-tab-btn ${activeTab === "general" ? "active" : ""}`}
           onClick={() => setActiveTab("general")}
@@ -85,6 +102,42 @@ export default function Settings() {
       </div>
 
       <form onSubmit={handleSave} className="panel settings-content-panel">
+        {activeTab === "account" && (
+          <div className="settings-section-content">
+            <h3 style={{ color: "var(--text-ivory)" }}>Your Account</h3>
+            <p style={{ color: "var(--text-sage)" }}>Personal account details and repair activity loaded for this signed-in user.</p>
+            <div className="repository-summary">
+              <article className="panel repo-summary-card"><strong>{user?.full_name || "—"}</strong><span>Full name</span></article>
+              <article className="panel repo-summary-card"><strong>@{user?.username || "—"}</strong><span>Username</span></article>
+              <article className="panel repo-summary-card"><strong>{user?.email || "—"}</strong><span>Email</span></article>
+              <article className="panel repo-summary-card"><strong>{accountStats?.repositories ?? "—"}</strong><span>Repositories</span></article>
+              <article className="panel repo-summary-card"><strong>{accountStats?.total_repairs ?? "—"}</strong><span>Repair attempts</span></article>
+              <article className="panel repo-summary-card"><strong>{accountStats?.successful_repairs ?? "—"}</strong><span>Completed</span></article>
+            </div>
+            <p style={{ color: "var(--text-sage)", fontSize: 12 }}>Account ID: <code>{user?.id || "—"}</code> · Created {user?.created_at ? new Date(user.created_at).toLocaleDateString() : "—"} · Password configured: Yes</p>
+            <h4 style={{ color: "var(--text-ivory)", marginTop: 28 }}>Change password</h4>
+            <div className="setting-field-group">
+              <input type="password" autoComplete="current-password" placeholder="Current password" value={passwordForm.currentPassword} onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })} />
+              <input type="password" autoComplete="new-password" placeholder="New password (8+ characters)" value={passwordForm.newPassword} onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })} />
+              <input type="password" autoComplete="new-password" placeholder="Confirm new password" value={passwordForm.confirmPassword} onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })} />
+              <button type="button" className="action-btn emerald-btn" disabled={passwordBusy} onClick={async () => {
+                setPasswordError(""); setPasswordMessage("");
+                if (passwordForm.newPassword !== passwordForm.confirmPassword) { setPasswordError("New passwords do not match."); return; }
+                setPasswordBusy(true);
+                try {
+                  const result = await apiService.changePassword(passwordForm);
+                  setPasswordMessage(result.message || "Password changed.");
+                  setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+                  await logout();
+                } catch (error) { setPasswordError(error.message); }
+                finally { setPasswordBusy(false); }
+              }}>{passwordBusy ? "Updating…" : "Change password"}</button>
+              {passwordMessage && <p role="status" style={{ color: "var(--accent-mint)" }}>{passwordMessage}</p>}
+              {passwordError && <p role="alert" style={{ color: "#FCA5A5" }}>{passwordError}</p>}
+            </div>
+            <button type="button" className="secondary-btn" onClick={logout} style={{ marginTop: 20 }}>Sign out</button>
+          </div>
+        )}
         {/* Tab 1: General Preferences */}
         {activeTab === "general" && (
           <div className="settings-section-content">

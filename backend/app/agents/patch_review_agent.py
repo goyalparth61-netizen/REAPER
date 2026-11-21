@@ -14,15 +14,15 @@ class PatchReviewAgent(BaseAgent):
         # 1. No suspicious execution calls (eval, exec, process.exit)
         # 2. No network exfiltration URLs
         # 3. Valid indentation and diff format
-        has_eval = "eval(" in diff or "exec(" in diff
+        has_eval = "eval(" in diff or "exec(" in diff or "os.system(" in diff
         has_http = "http://" in diff or "https://" in diff
-        is_safe = not has_eval and not has_http
+        has_headers = "--- " in diff and "+++ " in diff and "@@" in diff
+        is_safe = not has_eval and not has_http and has_headers
 
         safety_score = 0.99 if is_safe else 0.20
 
         review_summary = (
-            "Static AST security verification passed. No dangerous primitives or unintended side-effects detected. "
-            "Surgical delta size within safe limits (< 15 lines changed)."
+            "Static token and unified-diff structure checks passed. Syntax and behavioral safety are not established by this review."
         )
 
         return AgentOutput(
@@ -33,6 +33,7 @@ class PatchReviewAgent(BaseAgent):
                 "safety_score": safety_score,
                 "review_summary": review_summary,
                 "forbidden_tokens_found": [] if is_safe else ["suspicious_token"],
-                "ast_syntax_valid": True
+                "ast_syntax_valid": None,
+                "diff_structure_valid": has_headers
             }
         )

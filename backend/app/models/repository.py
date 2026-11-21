@@ -30,4 +30,5 @@ class Repository(Base):
     )
 
     user: Mapped["User"] = relationship("User", back_populates="repositories")
-    repair_jobs: Mapped[List["RepairJob"]] = relationship("RepairJob", back_populates="repository", cascade="all, delete-orphan")
+    # Repository removal preserves repair history through the SET NULL FK.
+    repair_jobs: Mapped[List["RepairJob"]] = relationship("RepairJob", back_populates="repository", passive_deletes=True)

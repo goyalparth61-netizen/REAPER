@@ -3,7 +3,8 @@ import {
   GitBranch,
   Search,
   RefreshCw,
-  ShieldCheck
+  ShieldCheck,
+  Plus
 } from "lucide-react";
 import {
   IconRepo,
@@ -11,7 +12,6 @@ import {
   IconAnalyse,
   IconStartRepair
 } from "../components/icons/ReaperIcons";
-import GitHubIcon from "../components/GitHubIcon";
 import ReaperMascotLogo from "../components/branding/ReaperMascotLogo";
 import { githubService } from "../services/githubService";
 import GitHubConnectModal from "../components/GitHubConnectModal";
@@ -21,22 +21,21 @@ export default function Repositories({ onNavigate }) {
   const [authStatus, setAuthStatus] = useState(githubService.getStatus());
   const [repositories, setRepositories] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const loadRepos = useCallback(async () => {
     const status = githubService.getStatus();
     setAuthStatus(status);
-    if (!status.isConnected) {
-      setRepositories([]);
-      return;
-    }
-
     setLoading(true);
+    setLoadError("");
     try {
       const res = await githubService.getRepositories();
       if (res.success) {
         setRepositories(res.repositories);
-      }
+      } else setLoadError(res.error || "Could not load your repositories.");
+    } catch (error) {
+      setLoadError(error.message || "Could not load your repositories.");
     } finally {
       setLoading(false);
     }
@@ -84,8 +83,8 @@ export default function Repositories({ onNavigate }) {
           onClick={() => setIsModalOpen(true)}
           style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
         >
-          <GitHubIcon size={16} />
-          <span>{authStatus.isConnected ? "Manage GitHub" : "Connect GitHub"}</span>
+          <Plus size={16} />
+          <span>Add Repository</span>
         </button>
       </section>
 
@@ -106,8 +105,8 @@ export default function Repositories({ onNavigate }) {
             <IconAnalyse size={20} />
           </div>
           <div>
-            <strong>{authStatus.isConnected ? "Ready" : "Waiting"}</strong>
-            <span>Project Status</span>
+            <strong>Metadata</strong>
+            <span>Source access</span>
           </div>
         </div>
 
@@ -116,8 +115,8 @@ export default function Repositories({ onNavigate }) {
             <IconSafetyCenter size={20} />
           </div>
           <div>
-            <strong>{authStatus.isConnected ? "Protected" : "—"}</strong>
-            <span>Branch Protection</span>
+            <strong>Approval</strong>
+            <span>GitHub actions</span>
           </div>
         </div>
       </section>
@@ -143,21 +142,24 @@ export default function Repositories({ onNavigate }) {
           />
         </div>
 
-        {!authStatus.isConnected ? (
+        {loading ? (
+          <div className="repo-loading-box" style={{ margin: "32px 0", textAlign: "center" }}>
+            <RefreshCw size={24} className="spinning" style={{ color: "var(--accent-emerald)", margin: "0 auto 12px" }} />
+            <p style={{ color: "var(--text-sage)", margin: 0 }}>Loading your repository records…</p>
+          </div>
+        ) : loadError ? (
+          <div className="repo-empty" role="alert"><p>{loadError}</p></div>
+        ) : repositories.length === 0 ? (
           <div className="repo-empty">
-            <div className="github-icon">
-              <GitHubIcon size={34} />
-            </div>
-
             <h3 style={{ color: "var(--text-ivory)", margin: "14px 0 6px" }}>No projects connected yet</h3>
             <p style={{ color: "var(--text-sage)", maxWidth: "460px", margin: "0 auto 16px" }}>
-              Connect your GitHub account or enable Preview Demo Mode to let REAPER safely inspect your code.
+              Add a repository reference, then upload its archive to provide source files for a repair.
             </p>
 
             <div className="repo-requirements" style={{ marginBottom: 20 }}>
               <div><IconSafetyCenter size={15} /> Read-only code inspection</div>
               <div><IconSafetyCenter size={15} /> All tests run in isolated sandboxes</div>
-              <div><IconRepo size={15} /> Creates PR branches without touching main</div>
+              <div><IconRepo size={15} /> GitHub actions remain disabled</div>
             </div>
 
             <button
@@ -165,14 +167,9 @@ export default function Repositories({ onNavigate }) {
               onClick={() => setIsModalOpen(true)}
               style={{ display: "inline-flex", alignItems: "center", gap: 8, margin: "0 auto" }}
             >
-              <GitHubIcon size={16} />
-              <span>Connect GitHub</span>
+              <Plus size={16} />
+              <span>Add Repository</span>
             </button>
-          </div>
-        ) : loading ? (
-          <div className="repo-loading-box" style={{ margin: "32px 0", textAlign: "center" }}>
-            <RefreshCw size={24} className="spinning" style={{ color: "var(--accent-emerald)", margin: "0 auto 12px" }} />
-            <p style={{ color: "var(--text-sage)", margin: 0 }}>Checking accessible projects...</p>
           </div>
         ) : filteredRepos.length === 0 ? (
           <div className="repo-empty">
@@ -198,16 +195,11 @@ export default function Repositories({ onNavigate }) {
                       <div className="repo-name">
                         <IconRepo size={16} />
                         <strong style={{ color: "var(--text-ivory)" }}>{repo.fullName}</strong>
-                        {repo.isDemo && (
-                          <span className="demo-tag" style={{ background: "rgba(201, 169, 110, 0.15)", color: "var(--accent-champagne)" }}>
-                            DEMO
-                          </span>
-                        )}
                       </div>
                     </td>
                     <td>
                       <span className="status-pill status-completed">
-                        {repo.visibility === "private" ? "Private" : "Public"}
+                        {repo.visibility === "private" ? "Private association" : "Public association"}
                       </span>
                     </td>
                     <td>
@@ -221,7 +213,7 @@ export default function Repositories({ onNavigate }) {
                     <td>
                       <span style={{ color: "var(--accent-emerald)", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: 4 }}>
                         <ShieldCheck size={13} />
-                        Ready to repair
+                        Archive required
                       </span>
                     </td>
                     <td>
@@ -247,11 +239,7 @@ export default function Repositories({ onNavigate }) {
       <div className="repo-note">
         <IconSafetyCenter size={16} />
         <span>
-          {authStatus.isConnected
-            ? authStatus.isDemo
-              ? "Preview Demo Mode active. Repositories shown are verified open-source projects."
-              : "Connected securely. REAPER never commits directly to your production branch."
-            : "GitHub is not connected. Connect above to allow REAPER to inspect your code."}
+          GitHub OAuth is not configured. These records store repository metadata only; upload an archive before requesting source analysis.
         </span>
       </div>
 

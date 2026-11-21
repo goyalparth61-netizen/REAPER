@@ -1,141 +1,73 @@
 import { useState } from "react";
-import { X, ShieldCheck, CheckCircle2, AlertCircle, Info } from "lucide-react";
-import GitHubIcon from "./GitHubIcon";
-import { githubService } from "../services/githubService";
+import { X, Plus, GitBranch, AlertCircle } from "lucide-react";
+import { apiService } from "../services/apiService";
 
 export default function GitHubConnectModal({ isOpen, onClose, onStatusChange }) {
+  const [form, setForm] = useState({ owner: "", name: "", default_branch: "main", language: "" });
   const [loading, setLoading] = useState(false);
-  const status = githubService.getStatus();
-
+  const [error, setError] = useState("");
   if (!isOpen) return null;
 
-  async function handleToggleDemo() {
+  function update(event) {
+    setForm((value) => ({ ...value, [event.target.name]: event.target.value }));
+    setError("");
+  }
+
+  async function addRepository(event) {
+    event.preventDefault();
     setLoading(true);
+    setError("");
     try {
-      if (status.isDemo) {
-        githubService.disconnect();
-      } else {
-        await githubService.initiateConnection({ useDemoMode: true });
-      }
-      onStatusChange();
+      await apiService.createRepository({
+        owner: form.owner.trim(),
+        name: form.name.trim(),
+        default_branch: form.default_branch.trim() || "main",
+        language: form.language.trim() || null
+      });
+      setForm({ owner: "", name: "", default_branch: "main", language: "" });
+      onStatusChange?.();
+      onClose();
+    } catch (cause) {
+      setError(cause.message || "Could not add repository.");
     } finally {
       setLoading(false);
     }
   }
 
-  function handleDisconnect() {
-    githubService.disconnect();
-    onStatusChange();
-    onClose();
-  }
-
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="repo-add-title">
+      <div className="modal-card" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title-group">
-            <div className="modal-icon github">
-              <GitHubIcon size={22} />
-            </div>
-            <div>
-              <h3>GitHub Integration</h3>
-              <p>Source Control & Repository Access</p>
-            </div>
+            <div className="modal-icon github"><Plus size={20} /></div>
+            <div><h3 id="repo-add-title">Add a Repository</h3><p>Save a repository reference to your account</p></div>
           </div>
-          <button className="modal-close-btn" onClick={onClose} aria-label="Close modal">
-            <X size={18} />
-          </button>
+          <button className="modal-close-btn" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
         </div>
-
-        <div className="modal-body">
-          {/* Status banner */}
-          <div className={`status-banner ${status.isConnected ? "connected" : "notice"}`}>
-            {status.isConnected ? (
-              <CheckCircle2 size={18} className="banner-icon teal" />
-            ) : (
-              <AlertCircle size={18} className="banner-icon blue" />
-            )}
-            <div>
-              <strong>
-                {status.isConnected
-                  ? status.isDemo
-                    ? "Connected in Preview Demo Mode"
-                    : "Connected to GitHub Account"
-                  : "GitHub Integration Not Configured Yet"}
-              </strong>
-              <p>
-                {status.isConnected
-                  ? status.isDemo
-                    ? "Interactive preview data loaded for UI testing. All test repositories are clearly marked [DEMO]."
-                    : `Active session authenticated as @${status.username}.`
-                  : "Pre-hackathon status: Live OAuth secrets are deferred until hackathon kickoff. You can enable Preview Demo Mode to test the complete repository selection & repair workflow."}
-              </p>
-            </div>
+        <form className="modal-body auth-form" onSubmit={addRepository}>
+          <p style={{ color: "var(--text-sage)", fontSize: 13 }}>
+            GitHub OAuth is not connected. Adding a reference does not fetch source code; upload a project archive to provide files for repair.
+          </p>
+          <label className="auth-field">Owner
+            <input name="owner" value={form.owner} onChange={update} required maxLength={255} placeholder="organization or account" />
+          </label>
+          <label className="auth-field">Repository name
+            <input name="name" value={form.name} onChange={update} required maxLength={255} placeholder="project-name" />
+          </label>
+          <label className="auth-field">Primary branch
+            <span className="auth-input-wrapper"><GitBranch size={15} /><input name="default_branch" value={form.default_branch} onChange={update} maxLength={100} /></span>
+          </label>
+          <label className="auth-field">Language (optional)
+            <input name="language" value={form.language} onChange={update} maxLength={100} placeholder="Python" />
+          </label>
+          {error && <p role="alert" style={{ color: "#FCA5A5", display: "flex", gap: 8 }}><AlertCircle size={16} />{error}</p>}
+          <div className="modal-footer">
+            <button type="button" className="secondary-button" onClick={onClose} disabled={loading}>Cancel</button>
+            <button type="submit" className="primary-button glowing" disabled={loading}>
+              {loading ? "Adding…" : "Add Repository"}
+            </button>
           </div>
-
-          {/* Security & Permissions details */}
-          <div className="permissions-group">
-            <h4>Requested Scopes & Security Guarantees</h4>
-            <div className="permission-item">
-              <ShieldCheck size={16} className="perm-icon" />
-              <div>
-                <strong>Least Privilege Access</strong>
-                <small>REAPER only requests read access to target repositories and branch-creation write rights.</small>
-              </div>
-            </div>
-            <div className="permission-item">
-              <ShieldCheck size={16} className="perm-icon" />
-              <div>
-                <strong>Branch Isolation</strong>
-                <small>REAPER never writes to protected branches (`main`, `master`). Fixes are committed to isolated repair branches.</small>
-              </div>
-            </div>
-          </div>
-
-          {/* Architecture notice for evaluators */}
-          <div className="tech-spec-box">
-            <div className="tech-spec-header">
-              <Info size={14} />
-              <span>Production Integration Architecture</span>
-            </div>
-            <code>
-              GITHUB_APP_ID=••••••••<br />
-              GITHUB_CLIENT_ID=••••••••<br />
-              WEBHOOK_SECRET=••••••••
-            </code>
-          </div>
-        </div>
-
-        <div className="modal-footer">
-          {status.isConnected ? (
-            <>
-              <button
-                className="secondary-button"
-                onClick={handleDisconnect}
-                disabled={loading}
-              >
-                Disconnect GitHub
-              </button>
-              <button className="primary-button" onClick={onClose}>
-                Done
-              </button>
-            </>
-          ) : (
-            <>
-              <button className="secondary-button" onClick={onClose}>
-                Cancel
-              </button>
-              <button
-                className="primary-button glowing"
-                onClick={handleToggleDemo}
-                disabled={loading}
-              >
-                <GitHubIcon size={16} />
-                {loading ? "Connecting..." : "Enable Preview Demo Repositories"}
-              </button>
-            </>
-          )}
-        </div>
+        </form>
       </div>
     </div>
   );

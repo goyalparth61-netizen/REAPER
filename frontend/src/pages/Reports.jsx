@@ -20,26 +20,10 @@ export default function Reports({ onNavigate }) {
       setLoading(true);
       try {
         const res = await apiService.getRuns();
-        const apiRuns = res.runs || [];
-        
-        // Also check localStorage for runs initiated during this session
-        const localRuns = JSON.parse(localStorage.getItem("reaper_recent_runs") || "[]");
-        const combined = [...localRuns, ...apiRuns];
-        
-        // Remove duplicates by runId or id
-        const unique = [];
-        const seen = new Set();
-        for (const item of combined) {
-          const key = item.runId || item.id || JSON.stringify(item);
-          if (!seen.has(key)) {
-            seen.add(key);
-            unique.push(item);
-          }
-        }
-        
-        setRuns(unique);
-        if (unique.length > 0) {
-          setSelectedRun(unique[0]);
+        const apiRuns = res.online ? (res.runs || []) : [];
+        setRuns(apiRuns);
+        if (apiRuns.length > 0) {
+          setSelectedRun(apiRuns[0]);
         }
       } catch {
         setRuns([]);
@@ -208,9 +192,9 @@ ${run.fixSummary || "Applied defensive null-guard check and added boundary valid
                     <span className="kpi-label">Test Outcomes</span>
                     <strong className="kpi-val" style={{ color: "var(--accent-emerald)", display: "flex", alignItems: "center", gap: 6 }}>
                       <CheckCircle2 size={18} />
-                      <span>100% Passed</span>
+                      <span>Result unavailable</span>
                     </strong>
-                    <span className="kpi-sub">All test suites passed cleanly</span>
+                    <span className="kpi-sub">Detailed verification records are not exposed in this view yet</span>
                   </div>
 
                   <div className="kpi-card hover-lift">

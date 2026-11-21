@@ -43,8 +43,11 @@ class RepairRepository:
         self.db.refresh(job)
         return job
 
-    def get_by_id(self, repair_id: str) -> Optional[RepairJob]:
-        return self.db.query(RepairJob).filter(RepairJob.id == repair_id).first()
+    def get_by_id(self, repair_id: str, user_id: Optional[str] = None) -> Optional[RepairJob]:
+        query = self.db.query(RepairJob).filter(RepairJob.id == repair_id)
+        if user_id is not None:
+            query = query.filter(RepairJob.user_id == user_id)
+        return query.first()
 
     def list_repairs(self, user_id: Optional[str] = None, limit: int = 50) -> List[RepairJob]:
         query = self.db.query(RepairJob)
@@ -151,11 +154,17 @@ class RepairRepository:
     def get_report_by_repair_id(self, repair_id: str) -> Optional[RepairReport]:
         return self.db.query(RepairReport).filter(RepairReport.repair_id == repair_id).first()
 
-    def get_report_by_id(self, report_id: str) -> Optional[RepairReport]:
-        return self.db.query(RepairReport).filter(RepairReport.id == report_id).first()
+    def get_report_by_id(self, report_id: str, user_id: Optional[str] = None) -> Optional[RepairReport]:
+        query = self.db.query(RepairReport).join(RepairJob, RepairReport.repair_id == RepairJob.id).filter(RepairReport.id == report_id)
+        if user_id is not None:
+            query = query.filter(RepairJob.user_id == user_id)
+        return query.first()
 
-    def list_reports(self, limit: int = 50) -> List[RepairReport]:
-        return self.db.query(RepairReport).order_by(RepairReport.created_at.desc()).limit(limit).all()
+    def list_reports(self, limit: int = 50, user_id: Optional[str] = None) -> List[RepairReport]:
+        query = self.db.query(RepairReport).join(RepairJob, RepairReport.repair_id == RepairJob.id)
+        if user_id is not None:
+            query = query.filter(RepairJob.user_id == user_id)
+        return query.order_by(RepairReport.created_at.desc()).limit(limit).all()
 
     def log_audit(self, action: str, resource_type: str, resource_id: Optional[str] = None, details: Optional[str] = None, user_id: Optional[str] = None, ip: Optional[str] = None) -> AuditLog:
         al = AuditLog(

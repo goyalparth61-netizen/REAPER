@@ -1,5 +1,6 @@
 import pytest
 from app.sandbox.docker_sandbox import DockerSandbox, SandboxResult
+from app.sandbox.apply_patch import apply_unified_diff
 
 
 def test_sandbox_execution_safety_abort():
@@ -28,7 +29,7 @@ def test_sandbox_docker_mocked_execution(monkeypatch):
     monkeypatch.setattr(
         sandbox,
         "_run_in_docker",
-        lambda temp_dir, cmd, start: SandboxResult(
+        lambda temp_dir, cmd, start, runner=None: SandboxResult(
             exit_code=0,
             stdout="============================== 18 passed in 1.14s ==============================",
             stderr="",
@@ -43,3 +44,25 @@ def test_sandbox_docker_mocked_execution(monkeypatch):
     assert result.passed is True
     assert result.sandbox_available is True
     assert "passed" in result.stdout.lower()
+
+
+def test_sandbox_patch_is_applied_to_disposable_workspace(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text("def value():\n    return 1\n", encoding="utf-8")
+    diff = tmp_path / "patch.diff"
+    diff.write_text(
+        "--- a/sample.py\n+++ b/sample.py\n@@ -1,2 +1,2 @@\n"
+        " def value():\n-    return 1\n+    return 2\n",
+        encoding="utf-8",
+    )
+
+    apply_unified_diff(tmp_path, diff)
+
+    assert source.read_text(encoding="utf-8") == "def value():\n    return 2\n"
+
+
+def test_sandbox_patch_rejects_path_traversal(tmp_path):
+    diff = tmp_path / "patch.diff"
+    diff.write_text("--- a/../outside.py\n+++ b/../outside.py\n@@ -1 +1 @@\n-old\n+new\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unsafe file path"):
+        apply_unified_diff(tmp_path, diff)

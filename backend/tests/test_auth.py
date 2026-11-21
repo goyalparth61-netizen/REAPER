@@ -21,8 +21,11 @@ def test_user_registration_flow(db_session):
     res = service.register(req)
     assert res.success is True
     assert res.requires_verification is True
-    assert res.demo_verification_code is not None
-    assert len(res.demo_verification_code) == 6
+    from app.models.user import User
+    user = db_session.query(User).filter_by(email="archi@reaper.ai").one()
+    assert user.hashed_password != "Password123!"
+    assert user.hashed_password.startswith("$argon2id$")
+    assert "demo_verification_code" not in res.model_dump()
 
 
 def test_email_verification_flow(db_session):
@@ -33,8 +36,9 @@ def test_email_verification_flow(db_session):
         password="Password123!",
         confirm_password="Password123!"
     )
-    reg_res = service.register(reg_req)
-    code = reg_res.demo_verification_code
+    service.register(reg_req)
+    from app.models.user import VerificationToken
+    code = db_session.query(VerificationToken).filter_by(email="parth@reaper.ai", used_at=None).one().code
 
     # Verify email with code
     ver_res = service.verify_email(email="parth@reaper.ai", code=code)
@@ -70,13 +74,16 @@ def test_login_invalid_password(db_session):
         service.login(login_req)
 
 
-def test_forgot_and_reset_password(db_session):
+def test_forgot_and_reset_password(db_session, monkeypatch):
     service = AuthService(db_session)
+    sent = {}
+    monkeypatch.setattr("app.services.auth_service.email_service.send_password_reset_email", lambda email, token: sent.update(token=token) or True)
     # 1. Forgot password
     forgot_res = service.forgot_password(email="test@reaper.ai")
     assert forgot_res.success is True
-    token = forgot_res.demo_reset_token
+    token = sent.get("token")
     assert token is not None
+    assert "demo_reset_token" not in forgot_res.model_dump()
 
     # 2. Reset password
     reset_res = service.reset_password(
@@ -92,3 +99,19 @@ def test_forgot_and_reset_password(db_session):
         password="NewSecurePassword123!"
     ))
     assert login_res.success is True
+
+
+def test_legacy_verification_code_is_rejected(db_session):
+    service = AuthService(db_session)
+    service.register(UserRegisterRequest(
+        full_name="Test User", email="legacy-code@reaper.ai", password="Password123!",
+        confirm_password="Password123!"
+    ))
+    with pytest.raises(Exception):
+        service.verify_email("legacy-code@reaper.ai", "123456")
+
+
+def test_legacy_reset_token_is_rejected(db_session):
+    service = AuthService(db_session)
+    with pytest.raises(Exception):
+        service.reset_password("test@reaper.ai", "reset123", "AnotherPassword123!")

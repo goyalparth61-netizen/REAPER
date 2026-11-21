@@ -23,42 +23,22 @@ export default function RepairConfirmModal({
   const [dispatching, setDispatching] = useState(false);
   const [dispatchResult, setDispatchResult] = useState(null);
   const [dispatchError, setDispatchError] = useState(null);
-  const [stepIndex, setStepIndex] = useState(0);
+  const [archiveFile, setArchiveFile] = useState(null);
 
   if (!isOpen || !repo) return null;
 
   async function handleConfirmRepair() {
     setDispatching(true);
     setDispatchError(null);
-    setStepIndex(1); // Preparing isolated environment
-
     try {
-      await new Promise((r) => setTimeout(r, 400));
-      setStepIndex(2); // Mounting repository snapshot
-
-      await new Promise((r) => setTimeout(r, 400));
-      setStepIndex(3); // Dispatching agent
-
-      const result = await apiService.dispatchRepair({
-        repo,
-        branch,
-        issueDescription,
-        isDemo: repo.isDemo
-      });
-
-      // Save real run to localStorage for immediate UI continuity
-      try {
-        const existing = JSON.parse(localStorage.getItem("reaper_recent_runs") || "[]");
-        const newRun = {
-          runId: result.runId,
-          repo: repo.fullName || repo.name,
-          branch: branch || repo.defaultBranch || "main",
-          issue: issueDescription || "Runtime exception diagnosed in source code.",
-          status: result.status || "DISPATCHED",
-          timestamp: new Date().toISOString()
-        };
-        localStorage.setItem("reaper_recent_runs", JSON.stringify([newRun, ...existing]));
-      } catch {}
+      if (!archiveFile) throw new Error("Select a ZIP or TAR.GZ archive containing the repository source files.");
+      const formData = new FormData();
+      formData.append("file", archiveFile);
+      formData.append("repo_name", repo.fullName || repo.name);
+      formData.append("branch", branch || repo.defaultBranch || "main");
+      formData.append("issue_description", issueDescription || "");
+      formData.append("repository_id", repo.id);
+      const result = await apiService.uploadProjectArchive(formData);
 
       setDispatchResult(result);
     } catch (err) {
@@ -72,7 +52,6 @@ export default function RepairConfirmModal({
     if (dispatching) return;
     setDispatchResult(null);
     setDispatchError(null);
-    setStepIndex(0);
     onClose();
   }
 
@@ -115,9 +94,9 @@ export default function RepairConfirmModal({
               <div className="success-pulse-icon">
                 <CheckCircle2 size={44} />
               </div>
-              <h4>Autonomous Agent Initialized</h4>
+              <h4>Repair Request Accepted</h4>
               <p className="success-sub">
-                REAPER has initiated analysis on <strong>{dispatchResult.repo}</strong>.
+                The backend accepted the request for <strong>{dispatchResult.repo}</strong>. Follow its persisted status in Repair History.
               </p>
 
               <div className="run-telemetry-badge">
@@ -126,23 +105,6 @@ export default function RepairConfirmModal({
                 <span className="status-pill active">STATUS: {dispatchResult.status || "ANALYSING"}</span>
               </div>
 
-              <div className="active-pipeline-preview">
-                <div className="pipeline-mini-step active">
-                  <span className="step-dot" />
-                  <strong>01 / Finding What Went Wrong</strong>
-                  <small>Parsing error traces & source code</small>
-                </div>
-                <div className="pipeline-mini-step">
-                  <span className="step-dot" />
-                  <strong>02 / Preparing the Code Fix</strong>
-                  <small>Generating minimal verified patch</small>
-                </div>
-                <div className="pipeline-mini-step">
-                  <span className="step-dot" />
-                  <strong>03 / Checking That Nothing Else Breaks</strong>
-                  <small>Running sandbox regression test suite</small>
-                </div>
-              </div>
             </div>
           ) : dispatching ? (
             /* Dispatching in progress with Custom AI Nexus Symbol */
@@ -150,18 +112,8 @@ export default function RepairConfirmModal({
               <div className="spinner-large" style={{ display: "grid", placeItems: "center", marginBottom: 12 }}>
                 <ReaperMascotLogo size={56} glow={true} float={true} />
               </div>
-              <h4>Launching Autonomous Repair Sandbox</h4>
-              <p className="loading-stage-text">
-                {stepIndex === 1 && "Provisioning network-isolated runner..."}
-                {stepIndex === 2 && `Mounting snapshot of ${repo.fullName || repo.name}@${branch}...`}
-                {stepIndex === 3 && "Loading test suite & AST investigator..."}
-              </p>
-              <div className="progress-bar-wrap">
-                <div
-                  className="progress-bar-fill"
-                  style={{ width: `${(stepIndex / 3) * 100}%` }}
-                />
-              </div>
+              <h4>Sending Repair Request</h4>
+              <p className="loading-stage-text">Waiting for backend response…</p>
             </div>
           ) : (
             /* Confirmation Form */
@@ -199,6 +151,12 @@ export default function RepairConfirmModal({
                   </p>
                 )}
               </div>
+
+              <label className="issue-summary-box" style={{ display: "block" }}>
+                <span className="eyebrow">PROJECT ARCHIVE (ZIP OR TAR.GZ)</span>
+                <input type="file" accept=".zip,.tar,.gz,.tgz" onChange={(event) => setArchiveFile(event.target.files?.[0] || null)} />
+                <small>{archiveFile ? archiveFile.name : "Source files are required; repository metadata alone cannot be analyzed."}</small>
+              </label>
 
               {/* Safety Guarantees */}
               <div className="safety-guarantees-list">

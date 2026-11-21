@@ -31,24 +31,7 @@ export default function RepairHistory({ onNavigate }) {
       setConnected(false);
     }
 
-    // Merge session localStorage runs
-    let localRuns = [];
-    try {
-      localRuns = JSON.parse(localStorage.getItem("reaper_recent_runs") || "[]");
-    } catch {}
-
-    const combined = [...localRuns, ...apiRuns];
-    const unique = [];
-    const seen = new Set();
-    for (const r of combined) {
-      const key = r.runId || r.id || JSON.stringify(r);
-      if (!seen.has(key)) {
-        seen.add(key);
-        unique.push(r);
-      }
-    }
-
-    setRuns(unique);
+    setRuns(apiRuns);
     setLoading(false);
   }, []);
 
@@ -125,11 +108,11 @@ export default function RepairHistory({ onNavigate }) {
           <div className="stat-top">
             <span style={{ color: "var(--text-sage)", fontSize: "12px", textTransform: "uppercase" }}>Safety Standard</span>
             <span className="status-pill status-completed" style={{ fontSize: "11px", padding: "2px 8px" }}>
-              100%
+              Not scored
             </span>
           </div>
-          <strong className="stat-value" style={{ color: "var(--accent-champagne)" }}>Protected</strong>
-          <small style={{ color: "var(--text-sage)" }}>Non-destructive branch writes</small>
+          <strong className="stat-value" style={{ color: "var(--accent-champagne)" }}>Approval required</strong>
+          <small style={{ color: "var(--text-sage)" }}>External GitHub actions are disabled</small>
         </article>
       </section>
 
@@ -276,7 +259,7 @@ export default function RepairHistory({ onNavigate }) {
 
       <div style={{ marginTop: 24, textAlign: "center", color: "var(--text-sage)", fontSize: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
         <Clock3 size={13} />
-        <span>All repair runs are persisted in PostgreSQL / SQLite audit tables with immutable timestamps.</span>
+        <span>Records shown here are loaded from the authenticated backend account.</span>
       </div>
     </div>
   );

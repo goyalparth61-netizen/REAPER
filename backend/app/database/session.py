@@ -90,35 +90,14 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db():
-    """
-    Initialize database tables and seed default verified developer account.
-    """
+    """Initialize database tables without creating a shared demo account."""
     try:
         import app.models  # noqa: F401
         Base.metadata.create_all(bind=engine)
         logger.info("Database schemas initialized successfully.")
 
-        from app.models.user import User
-        from app.core.security import hash_password
-
-        db = SessionLocal()
-        try:
-            demo_user = db.query(User).filter(User.email == "demo@reaper.ai").first()
-            if not demo_user:
-                demo_user = User(
-                    id="usr-demo-01",
-                    email="demo@reaper.ai",
-                    full_name="Lead Engineer",
-                    hashed_password=hash_password("Password123!"),
-                    is_active=True,
-                    is_verified=True,
-                    role="lead_architect"
-                )
-                db.add(demo_user)
-                db.commit()
-                logger.info("Default verified developer account seeded: demo@reaper.ai")
-        finally:
-            db.close()
+        # Do not create shared demo accounts with known credentials. Existing
+        # user records are preserved; new accounts must register normally.
     except Exception as e:
         logger.error(f"Error during init_db: {e}")
         raise

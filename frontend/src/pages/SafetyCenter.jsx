@@ -126,11 +126,11 @@ export default function SafetyCenter() {
             Checking That Nothing Else Breaks
           </h3>
           <p style={{ color: "var(--text-sage)", fontSize: "13.5px", lineHeight: "1.6", margin: "0 0 16px" }}>
-            Patches are never submitted blindly. REAPER runs your full test suite to guarantee that fixing one bug does not introduce new issues anywhere else in your project.
+            REAPER is designed to run the project's test suite in a restricted container. A passing run is required before changes can be considered verified.
           </p>
           <div className="safety-badge" style={{ color: "var(--accent-mint)" }}>
             <CheckCircle2 size={13} />
-            <span>100% Automated Test Proof</span>
+            <span>Verification depends on Docker availability</span>
           </div>
         </article>
 
