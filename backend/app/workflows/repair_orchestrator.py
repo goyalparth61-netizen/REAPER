@@ -9,7 +9,7 @@ from app.agents.diagnosis_agent import DiagnosisAgent
 from app.agents.repair_agent import RepairAgent
 from app.agents.verification_agent import VerificationAgent
 from app.agents.reporting_agent import ReportingAgent
-from app.agents.code_understanding_agent import CodeUnderstandingAgent
+from app.agents.code_understanding_agent import CodeUnderstandingAgent, read_source
 from app.agents.patch_review_agent import PatchReviewAgent
 from app.sandbox.docker_sandbox import sandbox
 from app.core.logging import logger
@@ -80,9 +80,13 @@ class RepairOrchestrator:
             detect_out = self.detection_agent.run(context)
             context["detection"] = detect_out.data
             context["log_analysis"] = detect_out.data  # backwards compatibility
+            detected_path, source = read_source(workspace_dir, detect_out.data.get("target_file"))
+            if detected_path:
+                detect_out.data["target_file"] = detected_path
+                context["source_code"] = source
 
             # Stage 3: REPRODUCING
-            self._transition(repair_id, RepairStageEnum.REPRODUCING, "Synthesizing minimal isolated reproduction harness...")
+            self._transition(repair_id, RepairStageEnum.REPRODUCING, "Preparing source context for an isolated test baseline...")
             time.sleep(0.3)
 
             # Stage 4: DIAGNOSING (Diagnosis Agent + Code Understanding)
@@ -93,6 +97,9 @@ class RepairOrchestrator:
 
             code_out = self.code_agent.run(context)
             context["code_context"] = code_out.data
+            context["source_code"] = code_out.data["source_code"]
+            if code_out.data["target_file"]:
+                diag_out.data["target_file"] = code_out.data["target_file"]
 
             # Persist diagnosis in DB
             self.repo.save_diagnosis(
@@ -130,7 +137,7 @@ class RepairOrchestrator:
                 return {"success": False, "stage": "POLICY_CHECK", "error": "Policy rejection"}
 
             # Stage 7: TESTING (Verification Agent inside Docker Sandbox)
-            self._transition(repair_id, RepairStageEnum.TESTING, "VerificationAgent testing patch inside isolated container sandbox...")
+            self._transition(repair_id, RepairStageEnum.TESTING, "VerificationAgent comparing baseline and post-patch tests in separate isolated containers...")
             verif_out = self.verification_agent.run(context)
             context["verification"] = verif_out.data
 
@@ -146,7 +153,7 @@ class RepairOrchestrator:
             )
 
             is_verified = verif_out.data.get("verified", False)
-            docker_available = verif_out.data.get("sandbox_available", False)
+            verification_status = verif_out.data.get("test_suite_status", "FAILED")
 
             # Do not call an external GitHub integration automatically. This
             # project has no authenticated approval workflow yet.
@@ -185,7 +192,7 @@ class RepairOrchestrator:
                     "approval_status": pr_data.get("status", "NOT_APPLICABLE"),
                     "pr_url": None
                 }
-            elif not docker_available:
+            elif verification_status == "UNVERIFIED_NO_DOCKER":
                 # Docker sandbox unavailable - refuse to claim verification succeeded
                 msg = "Patch generated but unverified: Docker sandbox is unavailable on host."
                 self.repo.complete_repair(repair_id, success=False)
@@ -201,14 +208,14 @@ class RepairOrchestrator:
                 }
             else:
                 # Tests failed inside sandbox
-                msg = f"Patch verification failed with exit code {verif_out.data['exit_code']}."
+                msg = f"Patch not verified: {verification_status}. {verif_out.data.get('recommendation', '')}"
                 self.repo.complete_repair(repair_id, success=False)
                 self._transition(repair_id, RepairStageEnum.FAILED, msg)
                 logger.info(f"[ORCHESTRATOR] Repair {repair_id} marked as failed.")
                 return {
                     "success": False,
                     "repair_id": repair_id,
-                    "status": "FAILED",
+                    "status": verification_status,
                     "report_id": rep.id,
                     "patch": repair_out.data["diff_content"],
                     "error": msg

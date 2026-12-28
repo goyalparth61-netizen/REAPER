@@ -48,13 +48,17 @@ class DockerSandbox:
         self.cpu_limit = settings.SANDBOX_MAX_CPU
         self.mem_limit_mb = settings.SANDBOX_MAX_MEMORY_MB
         self.timeout = settings.SANDBOX_TIMEOUT_SECONDS
+        self.image = settings.SANDBOX_IMAGE
 
     def is_docker_available(self) -> bool:
         if not settings.ENABLE_DOCKER_SANDBOX:
             return False
         try:
             res = subprocess.run(["docker", "info"], capture_output=True, timeout=4)
-            return res.returncode == 0
+            if res.returncode != 0:
+                return False
+            image = subprocess.run(["docker", "image", "inspect", self.image], capture_output=True, timeout=4)
+            return image.returncode == 0
         except Exception:
             return False
 
@@ -77,13 +81,15 @@ class DockerSandbox:
             return SandboxResult(
                 exit_code=1,
                 stdout="",
-                stderr="Docker sandbox is unavailable on the host machine. Isolated verification cannot proceed safely without containerization.",
+                stderr="Docker sandbox is unavailable on the host machine or the verification image has not been built. Isolated verification cannot proceed safely without containerization.",
                 duration_seconds=duration,
                 passed=False,
                 sandbox_available=False
             )
 
-        temp_dir = tempfile.mkdtemp(prefix="reaper_sandbox_")
+        temp_root = tempfile.mkdtemp(prefix="reaper_sandbox_")
+        temp_dir = os.path.join(temp_root, "workspace")
+        os.mkdir(temp_dir)
 
         try:
             # If a source workspace was provided, copy only necessary files
@@ -95,26 +101,35 @@ class DockerSandbox:
                         # Skip sensitive or virtual directories
                         if item in (".git", "venv", ".venv", "node_modules", "__pycache__"):
                             continue
-                        shutil.copytree(s, d, symlinks=False, ignore_dangling_symlinks=True)
+                        shutil.copytree(s, d, symlinks=True)
                     else:
-                        shutil.copy2(s, d)
+                        shutil.copy2(s, d, follow_symlinks=False)
 
             # If a patch was provided, write it to the sandbox workspace
             if patch_content:
-                patch_file = os.path.join(temp_dir, "patch.diff")
+                runner_name = f"_reaper_runner_{uuid.uuid4().hex}.py"
+                patch_file = os.path.join(temp_dir, runner_name + ".diff")
                 with open(patch_file, "w", encoding="utf-8") as f:
                     f.write(patch_content)
-                runner_name = f"_reaper_runner_{uuid.uuid4().hex}.py"
                 shutil.copy2(os.path.join(os.path.dirname(__file__), "apply_patch.py"), os.path.join(temp_dir, runner_name))
             else:
                 runner_name = None
 
+            # Host-private parent; writable child for the fixed non-root UID
+            # in the container, including when the host UID is different.
+            for root, dirs, files in os.walk(temp_dir):
+                os.chmod(root, 0o777)
+                for name in dirs + files:
+                    if os.path.islink(os.path.join(root, name)):
+                        return SandboxResult(2, "", "Workspace contains a symbolic link.", 0, False)
+                for name in files:
+                    os.chmod(os.path.join(root, name), 0o666)
             return self._run_in_docker(temp_dir, test_command, start_time, runner_name)
 
         finally:
             # Automatic cleanup of temporary host workspace
             try:
-                shutil.rmtree(temp_dir, ignore_errors=True)
+                shutil.rmtree(temp_root)
             except Exception as e:
                 logger.warning(f"Error cleaning up sandbox workspace: {e}")
 
@@ -136,14 +151,19 @@ class DockerSandbox:
             f"--memory={self.mem_limit_mb}m",
             f"--cpus={self.cpu_limit}",
             "--network", "none",
+            "--pull=never",
+            "--cap-drop=ALL",
+            "--read-only",
+            "--env", "HOME=/tmp",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
             "--security-opt=no-new-privileges",
             "--pids-limit=64",
             "-v", f"{workspace_dir}:/workspace:rw",
             "-w", "/workspace",
-            "python:3.12-slim",
+            self.image,
         ]
         if runner_name:
-            docker_cmd.extend(["python", f"/workspace/{runner_name}", "/workspace/patch.diff", command])
+            docker_cmd.extend(["python", "-I", f"/workspace/{runner_name}", f"/workspace/{runner_name}.diff", command])
         else:
             docker_cmd.extend(["sh", "-c", command])
 
@@ -162,7 +182,7 @@ class DockerSandbox:
                 stderr=proc.stderr,
                 duration_seconds=duration,
                 passed=passed,
-                sandbox_available=True
+                sandbox_available=proc.returncode not in (125, 126, 127)
             )
 
         except subprocess.TimeoutExpired:
@@ -184,10 +204,10 @@ class DockerSandbox:
             return SandboxResult(
                 exit_code=1,
                 stdout="",
-                stderr=f"Docker execution error: {str(e)}",
+                stderr=f"Docker execution error: {type(e).__name__}",
                 duration_seconds=duration,
                 passed=False,
-                sandbox_available=True
+                sandbox_available=False
             )
 
 

@@ -1,6 +1,8 @@
 import os
 import zipfile
 import tarfile
+import stat
+from pathlib import PureWindowsPath
 from typing import Tuple, List
 from app.core.config import settings
 from app.core.logging import logger
@@ -55,6 +57,10 @@ def validate_and_extract_archive(archive_path: str, destination_dir: str) -> Tup
 
             for info in zf.infolist():
                 filename = info.filename
+                if stat.S_ISLNK(info.external_attr >> 16):
+                    raise ArchiveValidationError("Archive symlinks are not allowed.")
+                if "\\" in filename or PureWindowsPath(filename).drive:
+                    raise ArchiveValidationError("Unsafe archive path.")
                 # Path traversal check
                 target_path = os.path.realpath(os.path.join(destination_dir, filename))
                 if not (target_path == real_dest or target_path.startswith(real_dest + os.sep)):
@@ -75,11 +81,10 @@ def validate_and_extract_archive(archive_path: str, destination_dir: str) -> Tup
                 if total_uncompressed > MAX_ARCHIVE_SIZE * MAX_UNCOMPRESSED_RATIO:
                     raise ArchiveValidationError("Archive rejected: Decompression bomb detected.")
 
-                # Reject symlinks pointing outside destination
-                if member.islnk() or member.issym():
-                    link_target = os.path.realpath(os.path.join(destination_dir, member.linkname))
-                    if not link_target.startswith(real_dest):
-                        raise ArchiveValidationError(f"Dangerous symlink pointing outside sandbox: {member.name} -> {member.linkname}")
+                if not (member.isfile() or member.isdir()):
+                    raise ArchiveValidationError("Archive links and special files are not allowed.")
+                if "\\" in member.name or PureWindowsPath(member.name).drive:
+                    raise ArchiveValidationError("Unsafe archive path.")
 
                 # Path traversal check
                 target_path = os.path.realpath(os.path.join(destination_dir, member.name))

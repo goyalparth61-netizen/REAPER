@@ -38,7 +38,7 @@ def test_stop_repair(db_session):
     assert stopped.status == "STOPPED"
 
 
-def test_repair_orchestrator_complete_workflow(db_session, monkeypatch):
+def test_repair_orchestrator_complete_workflow(db_session, monkeypatch, tmp_path):
     """
     Test full orchestrator workflow with verified sandbox execution.
     """
@@ -53,11 +53,11 @@ def test_repair_orchestrator_complete_workflow(db_session, monkeypatch):
         sandbox,
         "execute_test",
         lambda test_command, patch_content=None, workspace_source_dir=None: SandboxResult(
-            exit_code=0,
-            stdout="18 passed in 1.14s",
+            exit_code=0 if patch_content else 1,
+            stdout="18 passed in 1.14s" if patch_content else "1 failed",
             stderr="",
             duration_seconds=1.2,
-            passed=True,
+            passed=bool(patch_content),
             sandbox_available=True
         )
     )
@@ -71,7 +71,7 @@ def test_repair_orchestrator_complete_workflow(db_session, monkeypatch):
     )
 
     orchestrator = RepairOrchestrator(db_session)
-    result = orchestrator.run_workflow_sync(job.id)
+    result = orchestrator.run_workflow_sync(job.id, workspace_dir=str(tmp_path))
 
     assert result["success"] is True
     assert result["status"] == "COMPLETED"
@@ -84,7 +84,7 @@ def test_repair_orchestrator_complete_workflow(db_session, monkeypatch):
     assert "Unchecked object dereference" in updated_job.diagnosis.root_cause
 
 
-def test_repair_orchestrator_docker_unavailable_safety(db_session, monkeypatch):
+def test_repair_orchestrator_docker_unavailable_safety(db_session, monkeypatch, tmp_path):
     """
     Test that when Docker is unavailable, the orchestrator refuses to fake a pass.
     """
@@ -99,7 +99,7 @@ def test_repair_orchestrator_docker_unavailable_safety(db_session, monkeypatch):
     )
 
     orchestrator = RepairOrchestrator(db_session)
-    result = orchestrator.run_workflow_sync(job.id)
+    result = orchestrator.run_workflow_sync(job.id, workspace_dir=str(tmp_path))
 
     assert result["success"] is False
     assert result["status"] == "UNVERIFIED_NO_DOCKER"

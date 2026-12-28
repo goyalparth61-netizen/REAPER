@@ -77,10 +77,11 @@ class Settings(BaseModel):
         "http://127.0.0.1:3000",
         "http://localhost:8000",
         "http://127.0.0.1:8000"
-    ]
+    ] + [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()] + [os.getenv("FRONTEND_URL", os.getenv("FRONTEND_ORIGIN", "http://localhost:5173"))]
 
     # Docker Sandbox Limits
     ENABLE_DOCKER_SANDBOX: bool = os.getenv("ENABLE_DOCKER_SANDBOX", "true").lower() in ("true", "1", "t")
+    SANDBOX_IMAGE: str = os.getenv("SANDBOX_IMAGE", "reaper-verification:local")
     SANDBOX_TIMEOUT_SECONDS: int = int(os.getenv("SANDBOX_TIMEOUT_SECONDS", "30"))
     SANDBOX_MAX_MEMORY_MB: int = int(os.getenv("SANDBOX_MAX_MEMORY_MB", "512"))
     SANDBOX_MAX_CPU: float = float(os.getenv("SANDBOX_MAX_CPU", "1.0"))

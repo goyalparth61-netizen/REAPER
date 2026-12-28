@@ -10,7 +10,7 @@
 ```
 +---------------------------+        REST / WebSockets        +---------------------------+
 |          Vercel           | ──────────────────────────────► |          Render           |
-|  React 18 + Vite Frontend |                                 |    FastAPI Python Backend |
+|  React 19 + Vite Frontend |                                 |    FastAPI Python Backend |
 +---------------------------+                                 +-------------+-------------+
                                                                             |
                                                                             | SQLAlchemy 2.0 (Pooler:6543)
@@ -30,7 +30,7 @@
 - **Root Directory**: `frontend`
 - **Build Command**: `npm run build`
 - **Output Directory**: `dist`
-- **Node.js Version**: 18.x or 20.x
+- **Node.js Version**: 22.x or later compatible with the lockfile
 
 ### Environment Variables Checklist (Vercel Dashboard)
 | Variable Name | Description | Example Target |
@@ -65,7 +65,7 @@
 | `JWT_ALGORITHM` | Yes | `HS256` |
 | `FRONTEND_URL` | Yes | Public HTTPS URL of the deployed Vercel frontend |
 | `FRONTEND_ORIGIN` | Yes | Public HTTPS URL of the deployed Vercel frontend |
-| `ENABLE_DOCKER_SANDBOX` | Yes | Controls whether Docker container isolation is attempted |
+| `ENABLE_DOCKER_SANDBOX` | Yes | Set to false on a normal web service without an isolated Docker-capable worker |
 
 ---
 

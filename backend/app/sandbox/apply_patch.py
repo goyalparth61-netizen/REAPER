@@ -103,7 +103,7 @@ def main() -> int:
         return completed.returncode
     except Exception as exc:
         sys.stderr.write(f"Sandbox patch or test failure: {type(exc).__name__}: {exc}\n")
-        return 1
+        return 2
 
 
 if __name__ == "__main__":

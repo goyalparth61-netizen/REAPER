@@ -15,7 +15,7 @@ REAPER is an autonomous AI software repair agent that investigates continuous in
 - **Web Framework**: FastAPI (Async ASGI, OpenAPI 3.1, Swagger UI at `/docs`)
 - **Database**: PostgreSQL / Supabase PostgreSQL (SQLAlchemy 2.0 ORM + Alembic migrations, with SQLite zero-config fallback)
 - **Authentication**: Email + Password with Argon2id hashing, JWT Access Tokens (15 min) + Refresh Tokens (7 days), 6-digit verification codes, and secure reset tokens
-- **Task Queue & Cache**: Redis + Celery 5.4 (with in-process thread pool fallback for local development)
+- **Background jobs**: In-process thread pool (not a durable queue)
 - **Container Sandbox**: Docker Sandbox (non-root, CPU/Memory caps, network isolation, ephemeral volume mounts)
 - **Test Framework**: Pytest + Pytest-Asyncio
 - **Security**: Prompt injection sanitizer, sliding-window rate limiting, path traversal protection, CORS allowlisting, audit logging
@@ -83,7 +83,7 @@ backend/
 │   │   ├── rate_limiter.py            # Sliding window rate limiter
 │   │   └── sanitizer.py               # Path traversal and input hygiene
 │   ├── tasks/
-│   │   ├── celery_app.py              # Celery configuration & thread pool fallback
+│   │   ├── celery_app.py              # In-process thread pool executor
 │   │   └── repair_tasks.py            # Background repair task jobs
 │   ├── middleware/
 │   │   ├── audit_middleware.py        # Request telemetry logging
@@ -92,7 +92,7 @@ backend/
 ├── migrations/                        # Alembic database migrations
 ├── tests/                             # Comprehensive Pytest test suite
 ├── Dockerfile                         # Production multi-stage Docker build
-├── docker-compose.yml                 # API, Postgres, Redis, Celery composition
+├── docker-compose.yml                 # API and PostgreSQL composition
 ├── alembic.ini                        # Alembic configuration
 └── requirements.txt                   # Production package dependencies
 ```
@@ -151,7 +151,7 @@ cp .env.example .env
 ```bash
 alembic upgrade head
 ```
-*(When starting for the first time with SQLite, tables and the verified default developer account `demo@reaper.ai` / `Password123!` are also automatically initialized on application startup).*
+SQLite tables are initialized on application startup. Sign up with your own account; no shared default developer account is created.
 
 ### Starting the FastAPI Server
 ```bash
@@ -162,22 +162,25 @@ Interactive Swagger Documentation will be available at:
 
 ---
 
-## 5. Background Workers & Redis
+## 5. Background Jobs
 
-### Running Celery Worker (Optional)
-```bash
-celery -A app.tasks.celery_app.celery_app worker --loglevel=info
-```
-*Note: If Redis is offline, the backend automatically falls back to an internal thread-pool executor so all background repair tasks still run seamlessly without crashing.*
-
----
+REAPER currently uses an in-process thread pool. Jobs are not durable across process restarts. A Redis/Celery worker is not needed and is not wired to the current dispatch path.
 
 ## 6. Docker Compose Deployment
 
-To deploy the entire production stack (FastAPI + PostgreSQL + Redis + Celery):
+For the API and local PostgreSQL database, set a URL-safe `POSTGRES_PASSWORD` and strong `JWT_SECRET_KEY` in the environment (or an untracked Compose .env), then run:
+
 ```bash
-docker-compose up -d --build
+docker compose up -d --build
 ```
+
+The Compose API deliberately does not receive the Docker socket. Its verification status remains blocked. To use the sandbox for local trusted development, run the API directly on a Docker-capable host and build the separate verification image:
+
+```bash
+docker build -f sandbox.Dockerfile -t reaper-verification:local .
+```
+
+Set `ENABLE_DOCKER_SANDBOX=true`. Dependency installation inside the sandbox is disabled by its network isolation; only Python/pytest projects relying on installed dependencies are supported. Production use requires a separately isolated execution worker.
 
 ---
 
@@ -192,5 +195,5 @@ All unit tests mock external network boundaries and test the full registration, 
 
 ## 8. Hackathon Safety Restrictions
 
-- **GitHub Integration**: Kept disabled by default (`ENABLE_GITHUB_INTEGRATION=false`). Real repository operations will only be triggered when explicitly toggled during official evaluation.
-- **Auto-Merge Forbidden**: Pull requests are strictly created as drafts requiring explicit human engineer review.
+- **GitHub Integration**: Kept disabled by default (`ENABLE_GITHUB_INTEGRATION=false`). Repository metadata only; no automatic GitHub writes are implemented.
+- **Auto-Merge Forbidden**: No pull requests are created automatically; human engineer review is required.

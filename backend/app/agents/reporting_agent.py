@@ -39,13 +39,15 @@ class ReportingAgent(BaseAgent):
         stdout = verification.get("stdout", "")
         stderr = verification.get("stderr", "")
 
-        status = "COMPLETED" if verified else ("PENDING_CONTAINER_VERIFICATION" if not sandbox_avail else "FAILED")
+        status = "COMPLETED" if verified else verification.get("test_suite_status", "UNVERIFIED")
 
         summary = (
             f"REAPER Autonomous Repair for {repo} ({branch}): "
             f"Isolated root cause in `{target_file}` ({fault_cat}). "
             f"Synthesized a {files_changed}-file patch (+{lines_added}/-{lines_removed}). "
-            f"Status: {status}."
+            f"Status: {status}. "
+            f"Baseline exit code: {verification.get('baseline_exit_code')}. "
+            f"Post-patch exit code: {verification.get('post_patch_exit_code')}."
         )
 
         structured_report = {
@@ -72,6 +74,8 @@ class ReportingAgent(BaseAgent):
                 "verified": verified,
                 "sandbox_available": sandbox_avail,
                 "exit_code": exit_code,
+                "baseline_exit_code": verification.get("baseline_exit_code"),
+                "post_patch_exit_code": verification.get("post_patch_exit_code"),
                 "test_suite_status": verification.get("test_suite_status", "UNKNOWN"),
                 "stdout_preview": stdout[:500] if stdout else "",
                 "stderr_preview": stderr[:500] if stderr else ""

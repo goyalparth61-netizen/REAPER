@@ -20,6 +20,11 @@ from app.schemas.repair import (
 )
 from app.schemas.report import RepairReportResponse
 from app.utils.archive_validator import validate_and_extract_archive, ArchiveValidationError
+from app.core.config import settings
+from app.core.logging import logger
+from starlette.concurrency import run_in_threadpool
+import tarfile
+import zipfile
 
 router = APIRouter(prefix="/repairs", tags=["Repairs"])
 
@@ -85,7 +90,12 @@ async def upload_project_archive(
     try:
         # Save file to temporary path
         with open(archive_dest, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            total = 0
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > settings.MAX_UPLOAD_SIZE_BYTES:
+                    raise HTTPException(status_code=413, detail="Archive exceeds upload limit.")
+                buffer.write(chunk)
 
         # Validate and extract safely
         _, extracted_files = validate_and_extract_archive(archive_dest, extract_dest)
@@ -110,7 +120,7 @@ async def upload_project_archive(
         # Trigger repair execution with the verified extracted workspace
         from app.workflows.repair_orchestrator import RepairOrchestrator
         orchestrator = RepairOrchestrator(db)
-        res = orchestrator.run_workflow_sync(job.id, workspace_dir=extract_dest)
+        res = await run_in_threadpool(orchestrator.run_workflow_sync, job.id, workspace_dir=extract_dest)
 
         return {
             "runId": job.id,
@@ -121,10 +131,15 @@ async def upload_project_archive(
             "message": "Local archive analyzed and processed."
         }
 
+    except HTTPException:
+        raise
+    except (zipfile.BadZipFile, tarfile.TarError):
+        raise HTTPException(status_code=400, detail="Invalid archive.")
     except ArchiveValidationError as ave:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ave))
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Archive ingestion failed: {str(e)}")
+        logger.exception("Archive ingestion failed")
+        raise HTTPException(status_code=500, detail="Archive ingestion failed.")
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 

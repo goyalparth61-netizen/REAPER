@@ -173,6 +173,7 @@ export const apiService = {
   async getRuns() {
     try {
       const res = await authorizedFetch(`${API_BASE_URL}/api/runs`, {
+        headers: getAuthHeaders(),
         signal: AbortSignal.timeout(4000)
       });
       if (!res.ok) throw new Error(`Runs HTTP ${res.status}`);
@@ -279,6 +280,15 @@ export const apiService = {
       if (res.ok) return await res.json();
     } catch {}
     return { repair_id: repairId, status: "UNKNOWN", logs: [] };
+  },
+
+  async listReports() {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/v1/reports`, {
+      headers: getAuthHeaders(),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) throw new Error(`Reports HTTP ${res.status}`);
+    return await res.json();
   },
 
   /**

@@ -15,3 +15,17 @@ Verification date: 2026-11-21 (Asia/Calcutta)
 | Docker end-to-end | BLOCKED | Docker CLI/daemon unavailable |
 | Browser acceptance | NOT RUN | No full browser flow completed |
 | Real AI repair | NOT VERIFIED | Full source diagnosis/patch/reproduction/sandbox result not established |
+
+## 2026-12-25 update
+
+- Backend pytest: 30 passed (including five new archive validation cases).
+- Python compileall and API service JavaScript syntax check passed.
+- Frontend npm dependency installation failed in this environment; build and lint not verified.
+- Docker image build, live provider, hosted database, GitHub publication and end-to-end browser flow not verified.
+
+## 2026-12-28 update
+
+- Backend: 40 passed, 1 skipped (explicit Docker integration opt-in), 1 dependency deprecation warning. The tests include source-path confinement, actual Python AST context, baseline and post-patch decision gates, and authenticated archive-to-report persistence with Docker unavailable.
+- Frontend: npm ci, Vite build (2,108 modules), and lint succeeded; four existing lint warnings remain.
+- Docker: unavailable in the local execution environment. A prebuilt pytest sandbox image definition and opt-in integration test are included; CI configuration requests real Docker execution. A passing mocked test does not establish actual isolation or end-to-end verification.
+- Live Gemini, hosted PostgreSQL, SMTP, actual browser acceptance and deployment remain unverified.

@@ -65,7 +65,7 @@ export default function RepairConfirmModal({
             </div>
             <div>
               <h3>
-                {dispatchResult ? "Repair Agent Dispatched" : "Confirm Repair Operation"}
+                {dispatchResult ? "Repair Analysis Result" : "Confirm Repair Operation"}
               </h3>
               <p>Autonomous AI Software Repair Engine</p>
             </div>
@@ -92,11 +92,11 @@ export default function RepairConfirmModal({
             /* Result State */
             <div className="dispatch-success-view">
               <div className="success-pulse-icon">
-                <CheckCircle2 size={44} />
+                {dispatchResult.status === "COMPLETED" ? <CheckCircle2 size={44} /> : <AlertCircle size={44} />}
               </div>
-              <h4>Repair Request Accepted</h4>
+              <h4>{dispatchResult.status === "COMPLETED" ? "Tests passed — review required" : "Repair is not verified"}</h4>
               <p className="success-sub">
-                The backend accepted the request for <strong>{dispatchResult.repo}</strong>. Follow its persisted status in Repair History.
+                The backend processed <strong>{repo.fullName || repo.name}</strong>. Review the saved status and report in Repair History.
               </p>
 
               <div className="run-telemetry-badge">
