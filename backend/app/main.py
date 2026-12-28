@@ -48,6 +48,7 @@ from app.schemas.repository import RepositoryCreateRequest
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.security.rate_limiter import check_auth_rate_limit
+from app.middleware.security_headers import SecurityHeadersMiddleware
 
 
 @asynccontextmanager
@@ -63,8 +64,9 @@ app = FastAPI(
     description=settings.PROJECT_DESCRIPTION,
     version=settings.VERSION,
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc"
+    docs_url=None if settings.PRODUCTION else "/docs",
+    redoc_url=None if settings.PRODUCTION else "/redoc",
+    openapi_url=None if settings.PRODUCTION else "/openapi.json"
 )
 
 # Exception handlers
@@ -77,9 +79,11 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS", "PATCH"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Mount Versioned API (/api/v1)
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
@@ -99,8 +103,7 @@ def root():
         "version": settings.VERSION,
         "status": "online",
         "api_v1": "/api/v1",
-        "docs": "/docs",
-        "auth_engine": "Argon2 + JWT Dual-Token (Access/Refresh)",
+        **({"docs": "/docs"} if not settings.PRODUCTION else {}),
         "mission": "Engineering autonomous software repair."
     }
 
@@ -124,7 +127,7 @@ def api_health():
 
 @app.get("/api/agents/status")
 def direct_agents_status(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return agents_status(db=db)
+    return agents_status(current_user=current_user, db=db)
 
 
 @app.post("/api/repairs")
@@ -193,7 +196,7 @@ def direct_delete_repository(repository_id: str, current_user: User = Depends(ge
 
 @app.get("/api/status")
 def api_status_legacy(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return status_endpoint(db=db)
+    return status_endpoint(current_user=current_user, db=db)
 
 
 @app.get("/api/runs")

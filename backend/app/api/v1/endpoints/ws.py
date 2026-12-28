@@ -1,4 +1,5 @@
 import asyncio
+import time
 import json
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from typing import Dict, List
@@ -6,6 +7,8 @@ from typing import Dict, List
 from app.workflows.repair_orchestrator import register_stage_listener
 from app.core.logging import logger
 from app.core.security import decode_token
+from app.core.config import settings
+from app.repositories.user_repo import UserRepository
 from app.database.session import SessionLocal
 from app.repositories.repair_repo import RepairRepository
 
@@ -19,7 +22,7 @@ class ConnectionManager:
 
     async def connect(self, repair_id: str, websocket: WebSocket):
         self.loop = asyncio.get_running_loop()
-        await websocket.accept()
+        await websocket.accept(subprotocol="reaper" if "reaper" in websocket.scope.get("subprotocols", []) else None)
         if repair_id not in self.active_connections:
             self.active_connections[repair_id] = []
         self.active_connections[repair_id].append(websocket)
@@ -58,13 +61,28 @@ register_stage_listener(on_stage_event)
 
 @router.websocket("/repairs/{repair_id}")
 async def repair_websocket_endpoint(websocket: WebSocket, repair_id: str):
-    payload = decode_token(websocket.query_params.get("token", ""))
+    origin = websocket.headers.get("origin")
+    if origin and origin not in settings.CORS_ORIGINS:
+        await websocket.close(code=4403)
+        return
+    authorization = websocket.headers.get("authorization", "")
+    offered = websocket.scope.get("subprotocols", [])
+    # Browser clients can offer ["reaper", "bearer.<JWT>"]; the server
+    # selects only the fixed protocol and does not echo the token.
+    token = authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else next(
+        (item.removeprefix("bearer.") for item in offered if item.startswith("bearer.")), ""
+    )
+    payload = decode_token(token)
     if not payload or payload.get("type") != "access":
         await websocket.close(code=4401)
         return
     db = SessionLocal()
     try:
-        repair = RepairRepository(db).get_by_id(repair_id, user_id=payload.get("user_id"))
+        user = UserRepository(db).get_by_id(payload["user_id"])
+        if not user or not user.is_active or not user.is_verified or payload.get("sub") != user.email:
+            await websocket.close(code=4401)
+            return
+        repair = RepairRepository(db).get_by_id(repair_id, user_id=user.id)
         if not repair:
             await websocket.close(code=4404)
             return
@@ -80,11 +98,20 @@ async def repair_websocket_endpoint(websocket: WebSocket, repair_id: str):
         }))
         while True:
             # Keep socket alive
-            data = await websocket.receive_text()
+            remaining = payload["exp"] - time.time()
+            if remaining <= 0:
+                await websocket.close(code=4401)
+                break
+            try:
+                data = await asyncio.wait_for(websocket.receive_text(), timeout=remaining)
+            except asyncio.TimeoutError:
+                await websocket.close(code=4401)
+                break
             if data == "ping":
                 await websocket.send_text(json.dumps({"type": "pong"}))
     except WebSocketDisconnect:
         manager.disconnect(repair_id, websocket)
     except Exception as e:
-        logger.warning(f"WebSocket error for {repair_id}: {e}")
+        logger.warning("Telemetry websocket closed (%s)", type(e).__name__)
+    finally:
         manager.disconnect(repair_id, websocket)

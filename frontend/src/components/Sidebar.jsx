@@ -128,7 +128,7 @@ export default function Sidebar({
             {!collapsed && (
               <div>
                 <strong>{backendState.online ? "Engine Active" : "Backend Standby"}</strong>
-                <small>{backendState.online ? `State: ${backendState.state}` : "127.0.0.1:8000"}</small>
+                <small>{backendState.online ? `State: ${backendState.state}` : "Connection unavailable"}</small>
               </div>
             )}
           </div>
@@ -141,7 +141,7 @@ export default function Sidebar({
               {!collapsed && (
                 <div style={{ overflow: "hidden" }}>
                   <strong style={{ display: "block", textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
-                    {user?.fullName || "Team CiPher"}
+                    {user?.full_name || user?.fullName || "Team CiPher"}
                   </strong>
                   <small style={{ color: "var(--accent-champagne)" }}>
                     {user?.email ? "REAPER Engineer" : "Archi & Parth"}

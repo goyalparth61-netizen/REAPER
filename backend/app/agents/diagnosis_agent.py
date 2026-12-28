@@ -65,7 +65,7 @@ class DiagnosisAgent(BaseAgent):
             gemini_result = gemini_service.generate_json(prompt, system_instruction=system_instruction)
 
         if gemini_result and isinstance(gemini_result, dict) and "root_cause" in gemini_result:
-            logger.info(f"[{self.name}] Root cause diagnosed via Gemini: {gemini_result.get('fault_category')}")
+            logger.info("[%s] Assisted diagnosis completed", self.name)
             confidence = float(gemini_result.get("confidence", 0.94))
             return AgentOutput(
                 agent_name=self.name,

@@ -158,6 +158,7 @@ export default function RepairConfirmModal({
                 <small>{archiveFile ? archiveFile.name : "Source files are required; repository metadata alone cannot be analyzed."}</small>
               </label>
 
+              <div className="privacy-note"><AlertCircle size={17}/><p>Remove credentials and confidential files before uploading. Assisted analysis may send selected source excerpts and logs to an external reasoning service.</p></div>
               {/* Safety Guarantees */}
               <div className="safety-guarantees-list">
                 <div className="safety-item">
@@ -170,7 +171,7 @@ export default function RepairConfirmModal({
                 </div>
                 <div className="safety-item">
                   <CheckCircle2 size={16} className="safety-icon" />
-                  <span>Regression verification: Runs existing test suite before proposing PR</span>
+                  <span>Verification attempts existing tests before a patch is considered verified</span>
                 </div>
               </div>
             </>

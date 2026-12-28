@@ -1,4 +1,5 @@
 import smtplib
+import ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from typing import Optional
@@ -42,7 +43,6 @@ class EmailService:
 
     def send_password_reset_email(self, to_email: str, token: str) -> bool:
         subject = "Reset your REAPER Account Password"
-        reset_url = f"{settings.FRONTEND_ORIGIN}/?reset_token={token}&email={to_email}"
         html_content = f"""
         <div style="background-color: #101713; color: #E8E6DD; padding: 32px; font-family: sans-serif; border-radius: 8px;">
             <h2 style="color: #C9A96E; margin-bottom: 8px;">REAPER // Password Recovery</h2>
@@ -72,14 +72,14 @@ class EmailService:
 
             with smtplib.SMTP(self.host, self.port, timeout=10) as server:
                 if self.use_tls:
-                    server.starttls()
+                    server.starttls(context=ssl.create_default_context())
                 server.login(self.username, self.password)
                 server.send_message(msg)
 
-            logger.info(f"Dispatched email to {to_email}")
+            logger.info("Account email dispatched.")
             return True
         except Exception as e:
-            logger.error(f"Failed to dispatch email to {to_email}: {e}")
+            logger.error("Account email delivery failed (%s)", type(e).__name__)
             return False
 
 

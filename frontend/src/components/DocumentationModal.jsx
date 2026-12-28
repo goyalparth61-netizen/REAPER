@@ -42,7 +42,7 @@ export default function DocumentationModal({ isOpen, onClose }) {
           {/* Section: How REAPER Operates */}
           <section className="doc-section">
             <span className="eyebrow">REPAIR WORKFLOW</span>
-            <h4>Four-Stage Autonomous Pipeline</h4>
+            <h4>Repair Pipeline</h4>
             <div className="doc-pipeline-grid">
               <div className="doc-step-box">
                 <div className="doc-step-number">01</div>
@@ -62,14 +62,14 @@ export default function DocumentationModal({ isOpen, onClose }) {
                 <div className="doc-step-number">03</div>
                 <div className="doc-step-icon"><IconValidate size={18} /></div>
                 <strong>Checking That Nothing Else Breaks</strong>
-                <p>Executes test suites and regression checks inside a sealed sandbox to verify zero regressions.</p>
+                <p>Executes test suites and regression checks inside a sealed sandbox to check for regressions.</p>
               </div>
 
               <div className="doc-step-box">
                 <div className="doc-step-number">04</div>
                 <div className="doc-step-icon"><GitPullRequest size={18} /></div>
-                <strong>Verified Pull Request</strong>
-                <p>Pushes the fix to a dedicated branch and prepares a clear Pull Request for your human review.</p>
+                <strong>Reviewable Repair Report</strong>
+                <p>Records patch candidates and test evidence for human review. Applying the patch is a separate decision.</p>
               </div>
             </div>
           </section>

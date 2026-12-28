@@ -22,6 +22,7 @@ from app.schemas.report import RepairReportResponse
 from app.utils.archive_validator import validate_and_extract_archive, ArchiveValidationError
 from app.core.config import settings
 from app.core.logging import logger
+from app.security.rate_limiter import check_repair_rate_limit
 from starlette.concurrency import run_in_threadpool
 import tarfile
 import zipfile
@@ -35,6 +36,7 @@ def create_repair(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    check_repair_rate_limit(current_user.id)
     repo_db = RepairRepository(db)
     user_id = current_user.id
     repository = None
@@ -82,6 +84,7 @@ async def upload_project_archive(
     Ingest a local Python project archive (.zip, .tar.gz) for autonomous repair.
     Validates against path traversal, oversized archives, and decompression attacks.
     """
+    check_repair_rate_limit(current_user.id)
     temp_dir = tempfile.mkdtemp(prefix="reaper_upload_")
     safe_filename = Path(file.filename or "archive.zip").name
     archive_dest = os.path.join(temp_dir, safe_filename)
@@ -124,11 +127,11 @@ async def upload_project_archive(
 
         return {
             "runId": job.id,
-            "status": res.get("status", "DISPATCHED"),
+            "status": res.get("status", "FAILED"),
             "extracted_files_count": len(extracted_files),
             "patch": res.get("patch"),
             "report_id": res.get("report_id"),
-            "message": "Local archive analyzed and processed."
+            "message": res.get("error") or "Local archive analyzed and processed."
         }
 
     except HTTPException:
@@ -138,7 +141,7 @@ async def upload_project_archive(
     except ArchiveValidationError as ave:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ave))
     except Exception as e:
-        logger.exception("Archive ingestion failed")
+        logger.error("Archive ingestion failed: %s", type(e).__name__)
         raise HTTPException(status_code=500, detail="Archive ingestion failed.")
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)

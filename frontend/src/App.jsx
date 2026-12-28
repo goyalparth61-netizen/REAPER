@@ -14,6 +14,7 @@ import Team from "./pages/Team";
 import ObsidianBackground from "./components/ObsidianBackground";
 import ReaperMascotLogo from "./components/branding/ReaperMascotLogo";
 import "./styles/dashboard.css";
+import "./styles/command.css";
 
 function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();

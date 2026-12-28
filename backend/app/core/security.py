@@ -138,10 +138,11 @@ def decode_token(token: str) -> Optional[Dict[str, Any]]:
         payload = jwt.decode(
             token,
             settings.JWT_SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITHM]
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["sub", "user_id", "type", "exp", "iat", "jti"]}
         )
-        return payload
-    except jwt.PyJWTError:
+        return payload if isinstance(payload.get("user_id"), str) and payload["user_id"] else None
+    except (jwt.PyJWTError, TypeError, ValueError):
         return None
 
 

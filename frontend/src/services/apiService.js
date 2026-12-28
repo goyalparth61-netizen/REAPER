@@ -4,7 +4,7 @@
  * Base URL is configurable via VITE_API_BASE_URL for deployment (Vercel -> Render).
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+import { API_BASE as API_BASE_URL, rotateSession } from "./transport";
 
 function getAuthHeaders() {
   const token = localStorage.getItem("reaper_auth_token") || sessionStorage.getItem("reaper_auth_token");
@@ -18,22 +18,11 @@ function getAuthHeaders() {
 async function authorizedFetch(url, options = {}) {
   const response = await fetch(url, options);
   if (response.status !== 401) return response;
-  const refreshToken = localStorage.getItem("reaper_refresh_token") || sessionStorage.getItem("reaper_refresh_token");
-  if (!refreshToken) return response;
-  const rotated = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: refreshToken })
-  }).catch(() => null);
-  if (!rotated?.ok) return response;
-  const tokens = await rotated.json();
-  const useLocal = Boolean(localStorage.getItem("reaper_auth_token"));
-  const storage = useLocal ? localStorage : sessionStorage;
-  storage.setItem("reaper_auth_token", tokens.access_token);
-  storage.setItem("reaper_refresh_token", tokens.refresh_token);
   const headers = new Headers(options.headers || {});
-  headers.set("Authorization", `Bearer ${tokens.access_token}`);
-  return fetch(url, { ...options, headers });
+  const token = await rotateSession(headers.get("Authorization")?.replace(/^Bearer /, ""));
+  if (!token) return response;
+  headers.set("Authorization", `Bearer ${token}`);
+  return fetch(url, { ...options, headers, signal: AbortSignal.timeout(8000) });
 }
 
 export const apiService = {
@@ -97,7 +86,7 @@ export const apiService = {
     } catch (err) {
       return {
         engine: "REAPER",
-        ai_connected: false,
+        reasoning_configured: false,
         docker_sandbox_available: false,
         error: err.message,
         agents: {}
@@ -116,16 +105,7 @@ export const apiService = {
       });
       if (res.ok) return await res.json();
     } catch {}
-    // Return empty authentic metrics without fake figures
-    return {
-      total_repairs: 0,
-      successful_repairs: 0,
-      active_repairs: 0,
-      success_rate: 0,
-      total_repositories: 0,
-      average_repair_time_seconds: 0,
-      security_score: 0
-    };
+    return null;
   },
 
   /**

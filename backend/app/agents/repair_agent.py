@@ -60,7 +60,7 @@ class RepairAgent(BaseAgent):
             diff = diff.strip()
 
             if self._is_valid_unified_diff(diff):
-                logger.info(f"[{self.name}] Surgical patch generated via Gemini for {target_file}")
+                logger.info("[%s] Assisted patch generated", self.name)
                 return AgentOutput(
                     agent_name=self.name,
                     confidence=0.96,

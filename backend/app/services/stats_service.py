@@ -15,7 +15,7 @@ class StatsService:
         successful_repairs = repairs.filter(RepairJob.status == "COMPLETED").count()
         active_repairs = self.db.query(RepairJob).filter(
             RepairJob.user_id == user_id,
-            RepairJob.status.in_(["RECEIVED", "VALIDATING", "INVESTIGATING", "REPRODUCING", "DIAGNOSING", "PATCHING", "POLICY_CHECK", "TESTING", "RETRYING", "CREATING_PR"])
+            RepairJob.status.in_(["RUNNING", "RECEIVED", "VALIDATING", "INVESTIGATING", "REPRODUCING", "DIAGNOSING", "PATCHING", "POLICY_CHECK", "TESTING", "RETRYING", "CREATING_PR"])
         ).count()
         
         total_repos = self.db.query(Repository).filter(Repository.user_id == user_id).count()

@@ -222,10 +222,10 @@ class RepairOrchestrator:
                 }
 
         except Exception as e:
-            logger.error(f"[ORCHESTRATOR] Repair workflow failed for {repair_id}: {e}")
+            logger.error("[ORCHESTRATOR] Workflow failed: %s", type(e).__name__)
             self.repo.complete_repair(repair_id, success=False)
-            self._transition(repair_id, RepairStageEnum.FAILED, f"Workflow halted due to error: {str(e)}")
-            return {"success": False, "repair_id": repair_id, "error": str(e)}
+            self._transition(repair_id, RepairStageEnum.FAILED, "Workflow halted due to an internal error.")
+            return {"success": False, "repair_id": repair_id, "error": "Workflow could not finish."}
 
     def _transition(self, repair_id: str, stage: RepairStageEnum, log_msg: str):
         is_completed = stage == RepairStageEnum.COMPLETED

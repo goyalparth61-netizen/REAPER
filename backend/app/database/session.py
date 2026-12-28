@@ -58,7 +58,7 @@ def _create_database_engine():
         logger.info("Successfully connected to primary persistent PostgreSQL / Supabase database.")
         return engine
     except Exception as e:
-        error_msg = f"Failed to connect to primary PostgreSQL database ({type(e).__name__}: {e})"
+        error_msg = f"Failed to connect to persistent database ({type(e).__name__})"
         logger.error(error_msg)
 
         if settings.USE_SQLITE_FALLBACK:
@@ -94,6 +94,13 @@ def init_db():
     try:
         import app.models  # noqa: F401
         Base.metadata.create_all(bind=engine)
+        # Convert legacy persisted bearer tokens to one-way digests without
+        # dropping accounts or invalidating otherwise-valid existing sessions.
+        from app.models.user import Session as StoredSession
+        from app.repositories.user_repo import refresh_token_digest
+        with SessionLocal.begin() as db:
+            for row in db.query(StoredSession).filter(~StoredSession.refresh_token.startswith("sha256:")).all():
+                row.refresh_token = refresh_token_digest(row.refresh_token)
         logger.info("Database schemas initialized successfully.")
 
         # Do not create shared demo accounts with known credentials. Existing

@@ -1,5 +1,5 @@
 /** Backend-only authentication. An unavailable API must never create a fake user or token. */
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+import { API_BASE, rotateSession } from "./transport";
 const TOKEN_KEY = "reaper_auth_token";
 const USER_KEY = "reaper_auth_user";
 
@@ -19,14 +19,9 @@ async function request(path, { method = "POST", body, token } = {}, allowRefresh
     throw new Error("REAPER backend is unavailable. No local account or session was created.");
   }
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401 && allowRefresh && !path.endsWith("/auth/refresh") && !path.endsWith("/auth/logout")) {
-    const refreshToken = localStorage.getItem("reaper_refresh_token") || sessionStorage.getItem("reaper_refresh_token");
-    if (refreshToken) {
-      const rotated = await request("/api/v1/auth/refresh", { body: { refresh_token: refreshToken } }, false);
-      const { user } = authService.getSession();
-      authService.setSession(rotated.access_token, rotated.user || user, Boolean(localStorage.getItem(TOKEN_KEY)), rotated.refresh_token);
-      return request(path, { method, body, token: rotated.access_token }, false);
-    }
+  if (response.status === 401 && allowRefresh && token && !path.endsWith("/auth/refresh") && !path.endsWith("/auth/logout")) {
+    const rotated = await rotateSession(token);
+    if (rotated) return request(path, { method, body, token: rotated }, false);
   }
   if (!response.ok) throw new Error(data.detail || `Authentication request failed (HTTP ${response.status}).`);
   return data;

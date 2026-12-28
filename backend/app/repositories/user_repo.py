@@ -1,8 +1,13 @@
 from typing import Optional, List
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
+import hashlib
 
 from app.models.user import User, Session as UserSession, VerificationToken, PasswordResetToken
+
+
+def refresh_token_digest(token: str) -> str:
+    return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 class UserRepository:
@@ -49,6 +54,7 @@ class UserRepository:
 
     # Verification tokens
     def create_verification_code(self, user_id: str, email: str, code: str, expires_at: datetime) -> VerificationToken:
+        self.db.query(VerificationToken).filter(VerificationToken.user_id == user_id, VerificationToken.used_at.is_(None)).update({"used_at": datetime.now(timezone.utc)}, synchronize_session=False)
         token = VerificationToken(
             user_id=user_id,
             email=email.strip().lower(),
@@ -70,11 +76,13 @@ class UserRepository:
         ).first()
 
     def mark_verification_code_used(self, token: VerificationToken):
-        token.used_at = datetime.now(timezone.utc)
+        updated = self.db.query(VerificationToken).filter(VerificationToken.id == token.id, VerificationToken.used_at.is_(None), VerificationToken.expires_at > datetime.now(timezone.utc)).update({"used_at": datetime.now(timezone.utc)}, synchronize_session=False)
         self.db.commit()
+        return updated == 1
 
     # Password reset tokens
     def create_reset_token(self, user_id: str, token_hash: str, expires_at: datetime) -> PasswordResetToken:
+        self.db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None)).update({"used_at": datetime.now(timezone.utc)}, synchronize_session=False)
         token = PasswordResetToken(
             user_id=user_id,
             token_hash=token_hash,
@@ -94,14 +102,15 @@ class UserRepository:
         ).first()
 
     def mark_reset_token_used(self, token: PasswordResetToken):
-        token.used_at = datetime.now(timezone.utc)
+        updated = self.db.query(PasswordResetToken).filter(PasswordResetToken.id == token.id, PasswordResetToken.used_at.is_(None), PasswordResetToken.expires_at > datetime.now(timezone.utc)).update({"used_at": datetime.now(timezone.utc)}, synchronize_session=False)
         self.db.commit()
+        return updated == 1
 
     # Sessions
     def create_session(self, user_id: str, refresh_token: str, expires_at: datetime, ip: Optional[str] = None, user_agent: Optional[str] = None) -> UserSession:
         session = UserSession(
             user_id=user_id,
-            refresh_token=refresh_token,
+            refresh_token=refresh_token_digest(refresh_token),
             expires_at=expires_at,
             ip_address=ip,
             user_agent=user_agent
@@ -114,17 +123,20 @@ class UserRepository:
     def get_session_by_token(self, refresh_token: str) -> Optional[UserSession]:
         now = datetime.now(timezone.utc)
         return self.db.query(UserSession).filter(
-            UserSession.refresh_token == refresh_token,
+            UserSession.refresh_token == refresh_token_digest(refresh_token),
             UserSession.is_revoked.is_(False),
             UserSession.expires_at > now
         ).first()
 
-    def revoke_session(self, refresh_token: str):
-        session = self.db.query(UserSession).filter(UserSession.refresh_token == refresh_token).first()
-        if session:
-            session.is_revoked = True
-            self.db.commit()
+    def revoke_session(self, refresh_token: str) -> bool:
+        updated = self.db.query(UserSession).filter(
+            UserSession.refresh_token == refresh_token_digest(refresh_token),
+            UserSession.is_revoked.is_(False),
+            UserSession.expires_at > datetime.now(timezone.utc),
+        ).update({"is_revoked": True}, synchronize_session=False)
+        self.db.commit()
+        return updated == 1
 
     def revoke_all_user_sessions(self, user_id: str):
-        self.db.query(UserSession).filter(UserSession.user_id == user_id).update({"is_revoked": True})
+        self.db.query(UserSession).filter(UserSession.user_id == user_id).update({"is_revoked": True}, synchronize_session=False)
         self.db.commit()

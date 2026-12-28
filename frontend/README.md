@@ -1,16 +1,13 @@
-# React + Vite
+# REAPER frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React and Vite command console for REAPER.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Run the backend on port 8000, then run `npm ci` and `npm run dev` in this directory. The development proxy forwards relative /api requests to the backend. For separately hosted production, set `VITE_API_BASE_URL` to the public HTTPS REAPER backend origin. Never set provider credentials or other secrets in a VITE_ variable: these are public browser bundle inputs.
 
-## React Compiler
+## Verification
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Run `npm run lint` and `npm run build`. Production source maps are disabled. Vercel security headers are configured in vercel.json; verify them after deployment. Browser-visible application endpoints are not secret.
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+The workspace uses saved repository references plus source archive uploads. OAuth is not connected by default. Telemetry reflects the signed-in account and reports unavailable states instead of fabricated activity.

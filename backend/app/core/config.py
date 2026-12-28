@@ -17,6 +17,7 @@ class Settings(BaseModel):
 
     # Environment
     APP_ENV: str = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development"))
+    PRODUCTION: bool = APP_ENV.lower() in {"production", "prod"}
     DEBUG: bool = os.getenv("DEBUG", "true").lower() in ("true", "1", "t")
 
     # Supabase Configuration
@@ -70,14 +71,14 @@ class Settings(BaseModel):
     # CORS & Frontend Origins
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", os.getenv("FRONTEND_ORIGIN", "http://localhost:5173"))
     FRONTEND_ORIGIN: str = os.getenv("FRONTEND_ORIGIN", os.getenv("FRONTEND_URL", "http://localhost:5173"))
-    CORS_ORIGINS: List[str] = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:8000",
-        "http://127.0.0.1:8000"
-    ] + [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()] + [os.getenv("FRONTEND_URL", os.getenv("FRONTEND_ORIGIN", "http://localhost:5173"))]
+    CORS_ORIGINS: List[str] = (
+        [] if PRODUCTION else [
+            "http://localhost:5173", "http://127.0.0.1:5173",
+            "http://localhost:3000", "http://127.0.0.1:3000"
+        ]
+    ) + [origin.strip().rstrip("/") for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()] + [
+        origin.rstrip("/") for origin in [os.getenv("FRONTEND_URL", os.getenv("FRONTEND_ORIGIN", "" if PRODUCTION else "http://localhost:5173"))] if origin
+    ]
 
     # Docker Sandbox Limits
     ENABLE_DOCKER_SANDBOX: bool = os.getenv("ENABLE_DOCKER_SANDBOX", "true").lower() in ("true", "1", "t")
@@ -87,6 +88,7 @@ class Settings(BaseModel):
     SANDBOX_MAX_CPU: float = float(os.getenv("SANDBOX_MAX_CPU", "1.0"))
 
     # Security
+    REPAIR_SUBMISSIONS_PER_MINUTE: int = 6
     RATE_LIMIT_PER_MINUTE: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
     PROMPT_INJECTION_SHIELD: bool = True
     MAX_UPLOAD_SIZE_BYTES: int = int(os.getenv("MAX_UPLOAD_SIZE_BYTES", str(25 * 1024 * 1024)))  # 25 MB max
@@ -94,6 +96,9 @@ class Settings(BaseModel):
 
 settings = Settings()
 
-if settings.APP_ENV.lower() in {"production", "prod"}:
+if settings.PRODUCTION:
+    settings.DEBUG = False
+    if "*" in settings.CORS_ORIGINS:
+        raise RuntimeError("Wildcard CORS is not permitted in production.")
     if not os.getenv("JWT_SECRET_KEY") or len(settings.JWT_SECRET_KEY) < 32:
         raise RuntimeError("Production requires JWT_SECRET_KEY with at least 32 characters.")

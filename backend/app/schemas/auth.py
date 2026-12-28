@@ -8,7 +8,7 @@ class UserRegisterRequest(BaseModel):
     username: Optional[str] = Field(None, min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
-    confirm_password: str
+    confirm_password: str = Field(..., max_length=128)
 
     @field_validator("confirm_password")
     @classmethod
@@ -20,7 +20,7 @@ class UserRegisterRequest(BaseModel):
 
 class UserLoginRequest(BaseModel):
     identifier: str = Field(..., min_length=3, max_length=255, validation_alias=AliasChoices("identifier", "email"))
-    password: str
+    password: str = Field(..., min_length=1, max_length=128)
     remember_me: Optional[bool] = False
 
 
@@ -33,12 +33,12 @@ class TokenResponse(BaseModel):
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(..., min_length=1, max_length=2048)
 
 
 class VerifyEmailRequest(BaseModel):
     email: EmailStr
-    code: str = Field(..., min_length=6, max_length=10)
+    code: str = Field(..., min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
 
 
 class ResendVerificationRequest(BaseModel):
@@ -51,7 +51,7 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
-    token: str
+    token: str = Field(..., min_length=1, max_length=512)
     new_password: str = Field(..., min_length=8, max_length=128)
 
 

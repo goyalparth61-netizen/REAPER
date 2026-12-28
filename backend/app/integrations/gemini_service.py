@@ -1,10 +1,23 @@
-import os
 import json
+import re
 import httpx
 from typing import Dict, Any, Optional
 
 from app.core.config import settings
 from app.core.logging import logger
+
+def redact_sensitive(text: str) -> str:
+    # Never transmit the application's configured secrets in an AI prompt.
+    for secret in (settings.GEMINI_API_KEY, settings.JWT_SECRET_KEY,
+                   settings.SMTP_PASSWORD, settings.SUPABASE_SECRET_KEY,
+                   settings.GITHUB_PRIVATE_KEY, settings.GITHUB_WEBHOOK_SECRET):
+        if secret and len(secret) >= 8:
+            text = text.replace(secret, "[REDACTED]")
+    # Best-effort filters for common credential formats in uploaded text.
+    text = re.sub(r"-----BEGIN [^\n]*PRIVATE KEY-----.*?-----END [^\n]*PRIVATE KEY-----", "[REDACTED PRIVATE KEY]", text, flags=re.S)
+    text = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{16,}", r"\1[REDACTED]", text)
+    text = re.sub(r"(?i)((?:api[_-]?key|password|secret|access[_-]?token)\s*[:=]\s*[\"']?)[^\s\"',;]+", r"\1[REDACTED]", text)
+    return text
 
 
 class GeminiService:
@@ -28,16 +41,16 @@ class GeminiService:
         timeout: float = 30.0
     ) -> Optional[str]:
         if not self.is_available():
-            logger.warning("[GEMINI] Gemini API key not configured. Using deterministic engine logic.")
+            logger.warning("Assisted reasoning is not configured; using local analysis.")
             return None
 
         # Build payload
-        contents = [{"parts": [{"text": prompt}]}]
+        contents = [{"parts": [{"text": redact_sensitive(prompt)}]}]
         payload: Dict[str, Any] = {"contents": contents}
 
         if system_instruction:
             payload["systemInstruction"] = {
-                "parts": [{"text": system_instruction}]
+                "parts": [{"text": redact_sensitive(system_instruction)}]
             }
 
         generation_config: Dict[str, Any] = {
@@ -49,10 +62,10 @@ class GeminiService:
 
         payload["generationConfig"] = generation_config
 
-        url = f"{self.base_url}/{self.primary_model}:generateContent?key={self.api_key}"
+        url = f"{self.base_url}/{self.primary_model}:generateContent"
 
         try:
-            with httpx.Client(timeout=timeout) as client:
+            with httpx.Client(timeout=timeout, follow_redirects=False, headers={"x-goog-api-key": self.api_key}) as client:
                 res = client.post(url, json=payload)
                 if res.status_code == 200:
                     data = res.json()
@@ -60,11 +73,11 @@ class GeminiService:
                     if candidates:
                         parts = candidates[0].get("content", {}).get("parts", [])
                         if parts:
-                            return parts[0].get("text", "").strip()
+                            return redact_sensitive(parts[0].get("text", "").strip())
                 elif res.status_code == 404:
                     # Model fallback
-                    logger.warning(f"[GEMINI] Model {self.primary_model} returned 404. Trying fallback model gemini-3.8-flash...")
-                    fallback_url = f"{self.base_url}/gemini-3.8-flash:generateContent?key={self.api_key}"
+                    logger.warning("Assisted reasoning will retry with its configured fallback.")
+                    fallback_url = f"{self.base_url}/gemini-3.8-flash:generateContent"
                     fallback_res = client.post(fallback_url, json=payload)
                     if fallback_res.status_code == 200:
                         data = fallback_res.json()
@@ -72,12 +85,12 @@ class GeminiService:
                         if candidates:
                             parts = candidates[0].get("content", {}).get("parts", [])
                             if parts:
-                                return parts[0].get("text", "").strip()
-                    logger.error(f"[GEMINI] Fallback API error HTTP {fallback_res.status_code}: {fallback_res.text[:200]}")
+                                return redact_sensitive(parts[0].get("text", "").strip())
+                    logger.error("Assisted reasoning fallback failed (HTTP %s)", fallback_res.status_code)
                 else:
-                    logger.error(f"[GEMINI] API error HTTP {res.status_code}: {res.text[:200]}")
+                    logger.error("Assisted reasoning request failed (HTTP %s)", res.status_code)
         except Exception as e:
-            logger.error(f"[GEMINI] Request exception: {type(e).__name__}: {e}")
+            logger.error("Assisted reasoning request failed (%s)", type(e).__name__)
 
         return None
 
@@ -109,7 +122,7 @@ class GeminiService:
             try:
                 return json.loads(clean.strip())
             except Exception:
-                logger.warning(f"[GEMINI] Failed to parse JSON response: {text[:200]}")
+                logger.warning("Assisted reasoning returned an unreadable result.")
                 return None
 
 
