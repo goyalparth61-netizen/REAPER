@@ -62,13 +62,14 @@ class AuthService:
         self.repo.create_verification_code(user.id, email, code, expires_at)
 
         # Dispatch verification email
-        email_service.send_verification_email(email, code)
+        delivered = email_service.send_verification_email(email, code)
 
         return AuthActionResponse(
             success=True,
-            message=(f"Account created. A verification code was sent to {email}." if email_service.is_configured()
+            message=(f"Account created. A verification code was sent to {email}." if delivered
                      else "Account created, but email delivery is unavailable. Configure SMTP, then request a new code."),
             requires_verification=True,
+            email_delivery_succeeded=delivered,
             email=email,
         )
 
@@ -99,11 +100,12 @@ class AuthService:
             code = generate_verification_code()
             expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.VERIFICATION_CODE_EXPIRE_MINUTES)
             self.repo.create_verification_code(user.id, email, code, expires_at)
-            email_service.send_verification_email(email, code)
+            delivered = email_service.send_verification_email(email, code)
 
             return AuthActionResponse(
                 success=False,
-                message="Your email address has not been verified yet. Please check your verification code.",
+                message=("Check your email for a verification code." if delivered else "Email delivery is unavailable. Contact the administrator, then request a fresh code."),
+                email_delivery_succeeded=delivered,
                 requires_verification=True,
                 email=email,
             )
@@ -178,7 +180,7 @@ class AuthService:
         email = email.strip().lower()
         user = self.repo.get_by_email(email)
         if not user or user.is_verified or not user.is_active:
-            return AuthActionResponse(success=True, message="If verification is required, a new code will be sent.")
+            return AuthActionResponse(success=True, message="If verification is required, a new code will be attempted. Check your inbox and spam folder.")
 
         code = generate_verification_code()
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.VERIFICATION_CODE_EXPIRE_MINUTES)
@@ -187,7 +189,7 @@ class AuthService:
 
         return AuthActionResponse(
             success=True,
-            message=f"A fresh verification code was sent to {email}.",
+            message="If verification is required, a new code will be attempted. Check your inbox and spam folder.",
         )
 
     def forgot_password(self, email: str) -> AuthActionResponse:

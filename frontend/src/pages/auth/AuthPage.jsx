@@ -56,7 +56,7 @@ export default function AuthPage() {
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // Active email fallback
-  const activeEmail = formData.email || pendingEmail;
+  const activeEmail = authView === "verify" ? (pendingEmail || formData.email) : (formData.email || pendingEmail);
 
   // Resend countdown
   useEffect(() => {
@@ -95,7 +95,8 @@ export default function AuthPage() {
         rememberMe: formData.rememberMe
       });
       if (res.requires_verification) {
-        setSuccess("Please enter the verification code sent to your email.");
+        if (res.email_delivery_succeeded === false) setError(res.message);
+        else setSuccess(res.message || "Check your email for the verification code.");
       }
     } catch (err) {
       setError(err.message || "Login failed. Please check your credentials.");
@@ -140,7 +141,8 @@ export default function AuthPage() {
         password: formData.password,
         confirmPassword: formData.confirmPassword
       });
-      setSuccess(res.message || "Account created! Verification code sent.");
+      if (res.email_delivery_succeeded === false) setError(res.message);
+      else setSuccess(res.message || "Account created. Check your email.");
     } catch (err) {
       setError(err.message || "Failed to create account. Please try again.");
     } finally {
@@ -181,7 +183,7 @@ export default function AuthPage() {
     setSuccess("");
     try {
       const res = await resendVerification({ email: activeEmail });
-      setSuccess(res.message || "A fresh code has been sent.");
+      setSuccess(res.message || "Check your inbox for a fresh code.");
       setResendCooldown(30);
     } catch (err) {
       setError(err.message || "Failed to resend code.");
@@ -559,8 +561,8 @@ export default function AuthPage() {
                 </div>
                 <h2>Verify Your Email</h2>
                 <p>
-                  We have dispatched a 6-digit confirmation code to:
-                  <strong className="target-email-highlight"> {formData.email || pendingEmail}</strong>
+                  Enter the 6-digit confirmation code for:
+                  <strong className="target-email-highlight"> {activeEmail}</strong>
                 </p>
               </div>
 

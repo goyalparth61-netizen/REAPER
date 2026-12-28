@@ -100,3 +100,23 @@ See [deployment guide](docs/DEPLOYMENT_GUIDE.md), [API documentation](API_DOCUME
 ## License
 
 [MIT](LICENSE) · Built by CiPher.
+
+
+## Windows localhost: configure email and assisted repair
+
+After installing Python and backend requirements, open a PowerShell terminal from the repository root:
+
+```powershell
+cd backend
+.\venv\Scripts\python.exe configure_integrations.py
+```
+
+The helper securely prompts for the SMTP sender, Gmail app password (not the account password), and AI API key. It checks SMTP authentication, offers a test email to the sender, discovers currently available compatible AI models, and optionally sends a small inference request using provider quota. Keys are saved only in the ignored `backend/.env` file. Do not paste them into chat, GitHub, or Vite variables. Keep the file private. Existing local database configuration is retained; the helper refuses production and remote database configurations.
+
+Create a dedicated SMTP sender with 2-Step Verification, then generate an app password at https://myaccount.google.com/apppasswords. The AI key can be created in https://aistudio.google.com/apikey. If either account is restricted, ask the administrator for authorized credentials.
+
+Restart the backend after configuration:
+```powershell
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
+In a separate frontend terminal: `npm.cmd run dev`. Existing unverified accounts should sign in and request a new verification code. No automatic account verification is enabled. To verify a real repair rather than merely obtain an assisted patch, install Docker and build the sandbox image as described in the backend README. PostgreSQL and GitHub integration are optional and require separate authorized configuration.

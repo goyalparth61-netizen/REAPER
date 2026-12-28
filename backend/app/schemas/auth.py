@@ -76,6 +76,7 @@ class AuthActionResponse(BaseModel):
     success: bool
     message: str
     requires_verification: Optional[bool] = False
+    email_delivery_succeeded: Optional[bool] = None
     email: Optional[str] = None
     token: Optional[str] = None
     refresh_token: Optional[str] = None
